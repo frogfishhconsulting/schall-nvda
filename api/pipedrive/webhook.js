@@ -40,14 +40,17 @@ module.exports = async (req, res) => {
   const cur = body.data || body.current || {};
   const prev = body.previous || {};
 
+  // Only Intel campaign deals (created by the landing page) trigger alerts.
+  const isIntc = (title) => /^INTC \|/.test(title || '');
+
   try {
+    if (entity === 'deal' && !isIntc(cur.title)) return res.status(200).json({ ok: true, skipped: 'not_intc' });
     if (entity === 'deal' && /change|updated/.test(action) && prev.stage_id != null && prev.stage_id !== cur.stage_id) {
       const [to, from, who] = await Promise.all([lookup('stage', cur.stage_id), lookup('stage', prev.stage_id), lookup('user', meta.user_id || cur.user_id)]);
       await slack(`:arrow_right: *${cur.title || 'Deal'}* moved from *${from?.name || prev.stage_id}* to *${to?.name || cur.stage_id}*${who?.name ? ` by ${who.name}` : ''}`);
-    } else if (entity === 'deal' && /create|added/.test(action)) {
-      await slack(`:new: New deal: *${cur.title || 'Untitled'}*`);
     } else if (entity === 'activity' && /create|added/.test(action) && cur.type === 'call') {
       const [deal, who] = await Promise.all([lookup('deal', cur.deal_id), lookup('user', cur.owner_id || cur.user_id)]);
+      if (!isIntc(deal?.title)) return res.status(200).json({ ok: true, skipped: 'not_intc' });
       await slack(`:telephone_receiver: Call logged${who?.name ? ` by ${who.name}` : ''}${deal?.title ? ` on *${deal.title}*` : ''}: ${cur.subject || ''}`);
     }
   } catch (e) {

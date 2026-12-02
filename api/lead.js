@@ -63,14 +63,18 @@ async function pushPipedrive(r, s) {
       });
       personId = created.data.id;
     }
-    const lead = await pd.api('POST', '/api/v1/leads', {
+    // Goes into the firm's Deals board: "Ongoing Cases" pipeline, "New Form" column (override via env).
+    const deal = await pd.api('POST', '/api/v2/deals', {
       title: `INTC | Tier ${s.lead_tier}${s.priority ? ' PRIORITY' : ''} | ${r.first_name} ${r.last_name} | ${s.amount_label}`,
       person_id: personId,
-      value: { amount: s.est_cost_basis_min, currency: 'USD' },
+      pipeline_id: Number(process.env.PIPEDRIVE_PIPELINE_ID || 1),
+      stage_id: Number(process.env.PIPEDRIVE_STAGE_ID || 7),
+      value: s.est_cost_basis_min,
+      currency: 'USD',
     });
     const src = [r.utm_source, r.utm_medium, r.utm_campaign].filter(Boolean).join(' / ') || (r.gclid ? 'google (gclid)' : r.fbclid ? 'meta (fbclid)' : 'direct');
     await pd.api('POST', '/api/v1/notes', {
-      lead_id: lead.data.id,
+      deal_id: deal.data.id,
       content: `<b>INTC intake: Tier ${s.lead_tier}${s.priority ? ' (priority, booking link shown)' : ''}</b><br>` +
         `Amount invested in class period: <b>${s.amount_label}</b><br>` +
         `Bought: ${s.purchase_window_labels.join(', ') || 'n/a'}${s.also_bought_outside_period ? ' (also bought outside the class period)' : ''}<br>` +

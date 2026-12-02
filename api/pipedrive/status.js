@@ -11,6 +11,8 @@ module.exports = async (req, res) => {
     try { const me = await api('GET', '/api/v1/users/me'); pipedrive.company = me.data?.company_name || null; pipedrive.installed_by = me.data?.name || null; pipedrive.installed_by_id = me.data?.id || null; } catch (e) { pipedrive.me_error = e.message.slice(0, 160); }
     // Counts only, no names: this endpoint is public.
     try { const l = await api('GET', '/api/v1/leads?limit=100&sort=add_time%20DESC'); const intc = (l.data || []).filter((x) => /^INTC \|/.test(x.title || '')); pipedrive.intc_leads_recent = intc.length; pipedrive.latest_intc_lead_at = intc[0]?.add_time || null; pipedrive.latest_intc_lead_link = intc[0] ? `${t.api_domain}/leads/inbox/${intc[0].id}` : null; pipedrive.latest_owner_id = intc[0]?.owner_id || null; pipedrive.latest_visible_to = intc[0]?.visible_to || null; } catch (e) { pipedrive.leads_error = e.message.slice(0, 160); }
+    try { const st = await api('GET', '/api/v2/stages?pipeline_id=1'); pipedrive.pipeline_1_stages = (st.data || []).map((x) => ({ id: x.id, name: x.name, order: x.order_nr })); } catch (e) { pipedrive.stages_error = e.message.slice(0, 200); }
+    try { const pl = await api('GET', '/api/v2/pipelines'); pipedrive.pipelines = (pl.data || []).map((x) => ({ id: x.id, name: x.name })); } catch (e) { pipedrive.pipelines_error = e.message.slice(0, 200); }
     try { const w = await api('GET', '/api/v1/webhooks'); pipedrive.webhooks = (w.data || []).map((x) => `${x.event_object}.${x.event_action}`); } catch (e) { pipedrive.webhooks_error = e.message.slice(0, 160); }
   }
   res.status(200).json({ pipedrive, ready_to_share: env.client_id && env.client_secret && env.database && !env.database_error, connected: !!t, connected_at: t?.connected_at || null, env });

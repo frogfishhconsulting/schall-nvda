@@ -8,6 +8,20 @@
 const crypto = require('crypto');
 const pd = require('../lib/pipedrive');
 
+// Keep our own copy of every lead (for /admin), with the Pipedrive sync result.
+async function saveLead(record, pdRes) {
+  try {
+    if (!pd.redisCfg()) return;
+    const id = record.lead_id || ('lead_' + Date.now());
+    const doc = { ...record, pd: { ok: !!pdRes?.ok, deal_id: pdRes?.deal_id || null, person_id: pdRes?.person_id || null, error: pdRes?.error || null, at: new Date().toISOString() } };
+    delete doc.consent_text_full;
+    await pd.redis(['SET', 'lead:' + id, JSON.stringify(doc)]);
+    await pd.redis(['ZADD', 'leads', String(Date.now()), id]);
+  } catch (e) {
+    console.error('[lead] store', e.message);
+  }
+}
+
 const CASE = { ticker: 'INTC', start: '2026-07-23', end: '2026-10-29' };
 
 // Tier thresholds on cost basis in the class period (USD). Keep in sync with index.html.
@@ -49,7 +63,7 @@ function score(lead) {
 // Push the lead into Pipedrive (person + lead + note), if the firm has connected Pipedrive.
 async function pushPipedrive(r, s) {
   const t = await pd.loadTokens().catch(() => null);
-  if (!t) return false;
+  if (!t) return { ok: false, error: 'pipedrive_not_connected' };
   const fmt = (n) => '$' + Number(n).toLocaleString('en-US');
   try {
     let personId;
@@ -81,10 +95,10 @@ async function pushPipedrive(r, s) {
         `Source: ${src}<br>` +
         `Consent: SMS/calls ${r.consent?.sms_calls ? 'YES' : 'NO'}, email updates ${r.consent?.email_updates ? 'YES' : 'NO'} (captured ${r.consent?.captured_at || r.received_at}, IP ${r.consent?.ip || 'n/a'}, ${r.consent?.version || ''})<br>Lead ID: ${r.lead_id}`,
     });
-    return true;
+    return { ok: true, deal_id: deal.data.id, person_id: personId };
   } catch (e) {
     console.error('[lead] pipedrive', e.message);
-    return false;
+    return { ok: false, error: String(e.message || e).slice(0, 300) };
   }
 }
 
@@ -168,9 +182,12 @@ module.exports = async (req, res) => {
     jobs.push(post(`https://graph.facebook.com/${v}/${process.env.META_PIXEL_ID}/events?access_token=${process.env.META_CAPI_TOKEN}`, body, 'meta_capi'));
   }
 
-  jobs.push(pushPipedrive(record, s));
+  const pdJob = pushPipedrive(record, s);
+  jobs.push(pdJob);
 
   await Promise.all(jobs);
+  const pdRes = await pdJob;
+  await saveLead(record, pdRes);
   console.log(`[lead] ${record.lead_id} tier=${s.lead_tier} amount=${s.amount_bucket} src=${record.utm_source || record.gclid ? 'paid' : 'direct'}`);
 
   return res.status(200).json({ ok: true, lead_tier: s.lead_tier, priority: s.priority, value: s.value });

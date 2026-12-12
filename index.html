@@ -252,6 +252,8 @@
     .chip{flex:1 1 100%}
   }
 </style>
+<!-- Microsoft Clarity (project "Schall INTC") -->
+<script type="text/javascript">(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zs4s97gaxe");</script>
 </head>
 <body>
 
@@ -645,6 +647,7 @@
         var lt = res.lead_tier || t;
         track('lead_submit', {lead_tier: lt, amount_bucket: sel.amount, value: res.value || 0, currency: 'USD', event_id: eventId,
           user_data: {email: payload.email, phone_number: payload.phone}});
+        if (window.clarity){ clarity('event','lead_submit'); clarity('set','lead_tier', lt); }
         if (window.fbq) fbq('track', 'Lead', {content_category: 'INTC', lead_tier: lt, value: res.value || 0, currency: 'USD'}, {eventID: eventId});
         if (C.googleAdsId) gtag('set', 'user_data', {email: payload.email, phone_number: '+1' + String(payload.phone).replace(/\D/g,'').slice(-10)});
         if (C.googleAdsId && C.googleAdsLeadLabel) gtag('event', 'conversion', {

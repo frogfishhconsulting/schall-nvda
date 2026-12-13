@@ -4,6 +4,7 @@
     { "source": "/admin", "destination": "/api/admin?view=leads" },
     { "source": "/admin/pipeline", "destination": "/api/admin?view=pipeline" },
     { "source": "/admin/analytics", "destination": "/api/admin?view=analytics" },
+    { "source": "/admin/claim", "destination": "/api/admin?view=claim" },
     { "source": "/admin/export", "destination": "/api/admin?view=export" }
   ]
 }

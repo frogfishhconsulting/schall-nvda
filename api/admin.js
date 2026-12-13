@@ -20,6 +20,21 @@ const MILESTONES = [
 ];
 
 /* ---------------- auth ---------------- */
+// Until ADMIN_PASSWORD is set, access is by a private link: /admin?k=<key>. The key is
+// generated once (by /admin/claim, which only works while no key exists) and kept in Redis;
+// after first use it is remembered in a cookie.
+async function keyAuthed(req, res) {
+  const stored = await pd.redis(['GET', 'admin:key']).catch(() => null);
+  if (!stored) return false;
+  const cookie = (req.headers.cookie || '').match(/(?:^|;\s*)sbs_admin=([^;]+)/);
+  const given = (req.query && req.query.k) || (cookie && decodeURIComponent(cookie[1])) || '';
+  const a = Buffer.from(crypto.createHash('sha256').update(String(given)).digest('hex'));
+  const b = Buffer.from(crypto.createHash('sha256').update(stored).digest('hex'));
+  if (!crypto.timingSafeEqual(a, b)) return false;
+  if (req.query && req.query.k) res.setHeader('Set-Cookie', `sbs_admin=${encodeURIComponent(stored)}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`);
+  return true;
+}
+
 function authed(req) {
   const expected = process.env.ADMIN_PASSWORD;
   if (!expected) return null;
@@ -356,8 +371,17 @@ function csv(rows) {
 module.exports = async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store');
-  const ok = authed(req);
-  if (ok === null) return res.status(503).send('Admin is not configured yet: set ADMIN_PASSWORD in Vercel.');
+  if (req.query && req.query.view === 'claim') {
+    const existing = await pd.redis(['GET', 'admin:key']).catch(() => null);
+    if (existing) return res.status(403).send('Already claimed.');
+    const key = crypto.randomBytes(24).toString('base64url');
+    await pd.redis(['SET', 'admin:key', key, 'NX']);
+    const now = await pd.redis(['GET', 'admin:key']);
+    if (now !== key) return res.status(403).send('Already claimed.');
+    return res.status(200).send(key);
+  }
+  let ok = authed(req);
+  if (ok === null) ok = await keyAuthed(req, res);
   if (!ok) { res.setHeader('WWW-Authenticate', 'Basic realm="SBS INTC Admin", charset="UTF-8"'); return res.status(401).send('Authentication required.'); }
 
   const view = (req.query && req.query.view) || 'leads';

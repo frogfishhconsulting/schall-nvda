@@ -218,7 +218,8 @@ const reached = (r, ms) => r.stageId != null && (ms.ids.includes(r.stageId) || r
 
 /* ---------------- layout ---------------- */
 function page(title, active, body, opts = {}) {
-  const tab = (href, label, key) => `<a href="${href}${opts.test ? '?test=1' : ''}" class="${active === key ? 'on' : ''}">${label}</a>`;
+  const qs = (extra) => { const p = []; if (opts.demo) p.push('demo=1'); if (extra) p.push(extra); return p.length ? '?' + p.join('&') : ''; };
+  const tab = (href, label, key) => `<a href="${href}${qs(opts.test ? 'test=1' : '')}" class="${active === key ? 'on' : ''}">${label}</a>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>${esc(title)} · SBS INTC Admin</title>
 <script>try{if(localStorage.getItem('sbs_demo_blur')==='1')document.documentElement.classList.add('demo-blur')}catch(e){}</script>
@@ -241,7 +242,7 @@ td{padding:9px 10px;border-bottom:1px solid #eef1f7;white-space:nowrap;vertical-
 .tA{background:#e7f6ee;color:${GRN}}.tB{background:#e8f0ff;color:#204ce5}.tC{background:#fdf2e3;color:${AMB}}.tD{background:#eef1f7;color:${MUT}}
 .ok{color:${GRN};font-weight:700}.bad{color:${RED};font-weight:700}.warn{color:${AMB};font-weight:700}
 details summary{cursor:pointer;color:#204ce5;font-size:12px}details ul{margin:6px 0 0;padding-left:16px;font-size:12px;white-space:normal;min-width:280px}
-.board{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px}.col{min-width:250px;max-width:270px;background:#eceff5;border-radius:12px;padding:10px;flex-shrink:0}
+.board{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;padding-bottom:10px}.col{min-width:250px;max-width:270px;background:#eceff5;border-radius:12px;padding:10px;flex-shrink:0}
 .col h3{font-size:12px;margin:2px 4px 10px;color:${NAVY};display:flex;justify-content:space-between;gap:8px;text-transform:uppercase;letter-spacing:.03em}
 .deal{background:#fff;border-radius:10px;padding:10px 11px;margin-bottom:8px;border:1px solid #e3e7ef;font-size:13px}.deal .n{font-weight:700;color:${NAVY}}.deal .m{color:#5b6472;font-size:12px;margin-top:3px}
 .deal.stale{border-left:4px solid ${RED}}.deal.watch{border-left:4px solid ${AMB}}
@@ -254,8 +255,8 @@ html.demo-blur td,html.demo-blur .kpi .v,html.demo-blur .deal .n,html.demo-blur 
 </style></head><body>
 <header><img src="/assets/sbs-logo-white.png" alt="Schall, Brown &amp; Schwartz"><div class="sub">Intel (INTC) campaign · FrogFish admin</div>
 <nav>${tab('/admin', 'Leads', 'leads')}${tab('/admin/pipeline', 'Pipeline', 'pipeline')}${tab('/admin/analytics', 'Analytics', 'analytics')}</nav>
-<div class="tools"><a href="${opts.test ? '?' : '?test=1'}">${opts.test ? 'Hide test leads' : 'Show test leads'}</a><a href="/admin/export">Export CSV</a><button onclick="var r=document.documentElement;r.classList.toggle('demo-blur');try{localStorage.setItem('sbs_demo_blur',r.classList.contains('demo-blur')?'1':'0')}catch(e){}">Blur data</button></div></header>
-<main>${body}<p class="muted small" style="margin-top:30px">Pipedrive data refreshes every 90 seconds. Times are Pacific. ${esc(opts.stamp || '')}</p></main></body></html>`;
+<div class="tools"><a href="${qs(opts.test ? '' : 'test=1')}">${opts.test ? 'Hide test leads' : 'Show test leads'}</a><a href="/admin/export${qs(opts.test ? 'test=1' : '')}">Export CSV</a><button onclick="var r=document.documentElement;r.classList.toggle('demo-blur');try{localStorage.setItem('sbs_demo_blur',r.classList.contains('demo-blur')?'1':'0')}catch(e){}">Blur data</button></div></header>
+<main>${opts.demo ? '<div class="note"><b>Demo data.</b> Made-up investors and Pipedrive activity to show how this view works. <a href="?">Switch to live data</a></div>' : ''}${body}<p class="muted small" style="margin-top:30px">Pipedrive data refreshes every 90 seconds. Times are Pacific. ${esc(opts.stamp || '')}</p></main></body></html>`;
 }
 const tierPill = (t) => (t ? `<span class="pill t${esc(t)}" title="${esc(TIER_LABEL[t] || '')}">${esc(t)}</span>` : '<span class="muted">–</span>');
 const kpi = (l, v, s) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
@@ -320,7 +321,7 @@ function viewAnalytics(rows, P, spend, test) {
   const prio = live.filter((r) => r.priority);
   const acted = live.filter((r) => r.firstAt);
   let h = `<h1>Analytics</h1><div class="muted">Lead flow, quality and how far leads get in Schall's pipeline, by channel.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', money(live.reduce((a, r) => a + (r.basis || 0), 0)), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), spend.updated_at ? 'updated ' + esc(fmtDT(spend.updated_at)) : 'enter below')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), spend.updated_at ? 'updated ' + esc(fmtDT(spend.updated_at)) : 'enter below')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}</div>`;
 
   // By channel
   const chans = [...new Set(live.map((r) => r.channel))].sort();
@@ -367,6 +368,69 @@ function csv(rows) {
   return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : ''].map(q).join(','))).join('\n');
 }
 
+
+/* ---------------- demo data (?demo=1) ---------------- */
+function mockData() {
+  let seed = 42; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const FN = ['Michael', 'Linda', 'Robert', 'Susan', 'David', 'Karen', 'James', 'Patricia', 'Richard', 'Nancy', 'Thomas', 'Barbara', 'Steven', 'Elaine', 'Mark', 'Diane', 'Paul', 'Carol', 'Gary', 'Janet', 'Howard', 'Ruth', 'Kenneth', 'Gail', 'Alan', 'Joan', 'Martin', 'Ellen'];
+  const LN = ['Whitaker', 'Okafor', 'Lindqvist', 'Brennan', 'Castellano', 'Hargrove', 'Nakamura', 'Feldman', 'Abernathy', 'Rosales', 'Pemberton', 'Kowalski', 'Delacroix', 'Sorensen', 'Iyer', 'Gallagher', 'Moreau', 'Thibodeaux', 'Vasquez', 'Holloway'];
+  const AMT = [['under_100k', 'Under $100K', 0, 'D'], ['100k_250k', '$100K to $250K', 100000, 'C'], ['250k_500k', '$250K to $500K', 250000, 'C'], ['500k_1m', '$500K to $1M', 500000, 'B'], ['1m_5m', '$1M to $5M', 1000000, 'A'], ['over_5m', 'Over $5M', 5000000, 'A']];
+  const AMTW = [0.30, 0.24, 0.17, 0.14, 0.12, 0.03];
+  const WIN = ['Jul 23 to 31', 'August', 'September', 'Oct 1 to 29'];
+  const ADS = { google: ['1 · Intel lawsuit (core)', '2 · Lead plaintiff / deadline', '3 · Securities fraud / losses', '4 · Lawyer / attorney'], meta: ['video_a', 'video_b', 'video_c', 'static_500k', 'static_crash', 'static_paper', 'static_deadline'] };
+  const stages = {};
+  [[7, 'New Form', 1], [40, 'No Form Data', 2], [23, 'No Response: No Data', 3], [15, 'Call for LP', 4], [6, 'No Response: LP', 5], [45, 'Connect via Email Only', 6], [1, 'Connected, Awaiting Trades', 7], [62, 'Awaiting Trades, Signed Retainer', 8], [2, "Trades Rec'd, No Retainer", 9], [49, "Retn Signed & Trades Rec'd, Need Cert and Decl", 10], [50, 'Cert and Retn Signed, Need Decl', 11], [44, 'All Docs Signed', 12]]
+    .forEach(([id, name, o]) => { stages[id] = { id, name, order: o, pipeline_id: 1, pipeline: 'Ongoing Cases' }; });
+  const now = Date.now(), leads = [], deals = [], flows = {};
+  const OWNERS = ['Adam Rosen', 'Adam Rosen', 'Adam Rosen', 'Intake Team'];
+  for (let i = 0; i < 64; i++) {
+    const ago = Math.pow(rnd(), 0.8) * 21 * 864e5 + rnd() * 36e5;
+    const created = now - ago;
+    let r = rnd(), k = 0; while (k < AMTW.length - 1 && r > AMTW[k]) { r -= AMTW[k]; k++; }
+    const [bucket, label, basis, tier] = AMT[k];
+    const ch = rnd() < 0.58 ? 'google' : 'meta';
+    const fn = pick(FN), ln = pick(LN), id = 'demo_' + i;
+    const prio = basis >= 500000;
+    const syncFail = rnd() < 0.03;
+    const dealId = syncFail ? null : 90000 + i;
+    leads.push({ lead_id: id, first_name: fn, last_name: ln, email: `${fn}.${ln}`.toLowerCase() + '@example.com', phone: `(555) ${String(200 + i).padStart(3, '0')}-${String(1000 + Math.floor(rnd() * 8999))}`,
+      lead_tier: tier, priority: prio, value: { A: 1000, B: 400, C: 100, D: 10 }[tier], est_cost_basis_min: basis, amount_label: label, amount_bucket: bucket,
+      purchase_window_labels: [pick(WIN)].concat(rnd() < 0.3 ? [pick(WIN)] : []).filter((v, j, a) => a.indexOf(v) === j), also_bought_outside_period: rnd() < 0.2,
+      consent: { sms_calls: rnd() < 0.86 }, utm_source: ch, utm_medium: ch === 'google' ? 'cpc' : 'paid_social', utm_campaign: ch === 'google' ? 'intc_class_action' : 'intc_lead_plaintiff',
+      utm_content: pick(ADS[ch]), gclid: ch === 'google' ? 'demo' : undefined, fbclid: ch === 'meta' ? 'demo' : undefined,
+      received_at: new Date(created).toISOString(), pd: { ok: !syncFail, deal_id: dealId, error: syncFail ? 'pipedrive POST /api/v2/deals 429: rate limited' : null } });
+    if (!dealId) continue;
+    // How far it got, weighted by tier and age.
+    const days = ago / 864e5;
+    const q = (prio ? 0.35 : tier === 'C' ? 0.15 : 0) + Math.min(days / 14, 1) * 0.5 + rnd() * 0.4;
+    const path = q < 0.35 ? [7] : q < 0.5 ? [7, pick([40, 23, 15])] : q < 0.65 ? [7, 15, pick([6, 45, 1])] : q < 0.8 ? [7, 15, 1, pick([62, 2])] : q < 0.92 ? [7, 15, 1, 62, 49] : [7, 15, 1, 62, 49, 50, 44];
+    const touched = !(path.length === 1 && rnd() < (prio ? 0.3 : 0.6));
+    const owner = pick(OWNERS);
+    const respMs = prio ? (0.2 + rnd() * 3) * 36e5 : (1 + rnd() * 30) * 36e5;
+    const touches = [];
+    let t = created + respMs;
+    if (touched) {
+      touches.push({ ts: Math.min(t, now - 6e5), who: owner, kind: 'call', text: 'Done call: Intro call re INTC losses' });
+      for (let s = 1; s < path.length; s++) {
+        t += (0.3 + rnd() * 2.5) * 864e5; if (t > now) break;
+        touches.push({ ts: t, who: owner, kind: 'stage', text: `Stage: ${stages[path[s - 1]].name} → ${stages[path[s]].name}` });
+        if (rnd() < 0.5) touches.push({ ts: t + 36e5, who: owner, kind: rnd() < 0.5 ? 'note' : 'email', text: rnd() < 0.5 ? 'Note added' : 'Email' });
+      }
+    }
+    const reachedStage = touched ? (touches.filter((x) => x.kind === 'stage').length ? path[touches.filter((x) => x.kind === 'stage').length] : 7) : 7;
+    const stageAt = touches.filter((x) => x.kind === 'stage').slice(-1)[0]?.ts || created;
+    const fmt = (ms) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+    deals.push({ id: dealId, title: `INTC | Tier ${tier}${prio ? ' PRIORITY' : ''} | ${fn} ${ln} | ${label}`, stage_id: reachedStage, pipeline_id: 1, status: 'open', owner,
+      add_time: fmt(created), update_time: fmt(touches.slice(-1)[0]?.ts || created), stage_change_time: fmt(stageAt), activities: touches.filter((x) => x.kind === 'call').length + (touched ? 1 : 0),
+      done_activities: touches.filter((x) => x.kind === 'call').length, emails: touches.filter((x) => x.kind === 'email').length, notes: 1 + touches.filter((x) => x.kind === 'note').length, value: basis });
+    const ts = touches.filter((x) => x.ts <= now).sort((a, b) => a.ts - b.ts);
+    flows[dealId] = { touches: ts.length, first_at: ts[0]?.ts || null, first_by: ts[0]?.who || null, first_kind: ts[0]?.kind || null, last_at: ts.slice(-1)[0]?.ts || null,
+      calls: ts.filter((x) => x.kind === 'call').length, timeline: ts.slice(-8).map((x) => ({ ...x, at: x.ts })) };
+  }
+  return { leads: leads.sort((a, b) => new Date(b.received_at) - new Date(a.received_at)), P: { connected: true, deals, stages, users: {}, flows, domain: '' }, spend: { google: 2140, meta: 1385, updated_at: new Date(now - 3 * 36e5).toISOString() } };
+}
+
 /* ---------------- handler ---------------- */
 module.exports = async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -386,16 +450,22 @@ module.exports = async (req, res) => {
 
   const view = (req.query && req.query.view) || 'leads';
   const test = req.query && req.query.test === '1';
+  const demo = req.query && req.query.demo === '1';
   try {
-    if (req.method === 'POST' && view === 'analytics') {
+    if (req.method === 'POST' && view === 'analytics' && !demo) {
       let body = req.body || {};
       if (typeof body === 'string') body = Object.fromEntries(new URLSearchParams(body));
       const num = (v) => { const n = Number(String(v || '').replace(/[$,\s]/g, '')); return isFinite(n) && n >= 0 ? n : 0; };
       await pd.redis(['SET', 'admin:spend', JSON.stringify({ google: num(body.google), meta: num(body.meta), updated_at: new Date().toISOString() })]);
       res.setHeader('Location', '/admin/analytics'); return res.status(303).end();
     }
-    const [leads, P, spend, tokens] = await Promise.all([loadLeads(), loadPipedrive(), loadSpend(), pd.loadTokens().catch(() => null)]);
-    P.domain = tokens?.api_domain ? tokens.api_domain.replace('api.', '') : '';
+    let leads, P, spend;
+    if (demo) ({ leads, P, spend } = mockData());
+    else {
+      let tokens;
+      [leads, P, spend, tokens] = await Promise.all([loadLeads(), loadPipedrive(), loadSpend(), pd.loadTokens().catch(() => null)]);
+      P.domain = tokens?.api_domain || '';
+    }
     const rows = joinRows(leads, P);
     if (view === 'export') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -403,9 +473,9 @@ module.exports = async (req, res) => {
       return res.status(200).send(csv(rows.filter((r) => test || !r.test)));
     }
     const stamp = `Loaded ${fmtDT(Date.now())}.`;
-    const html = view === 'pipeline' ? page('Pipeline', 'pipeline', viewPipeline(rows, P, test), { test, stamp })
-      : view === 'analytics' ? page('Analytics', 'analytics', viewAnalytics(rows, P, spend, test), { test, stamp })
-      : page('Leads', 'leads', viewLeads(rows, P, test), { test, stamp });
+    const html = view === 'pipeline' ? page('Pipeline', 'pipeline', viewPipeline(rows, P, test), { test, demo, stamp })
+      : view === 'analytics' ? page('Analytics', 'analytics', viewAnalytics(rows, P, spend, test), { test, demo, stamp })
+      : page('Leads', 'leads', viewLeads(rows, P, test), { test, demo, stamp });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.status(200).send(html);
   } catch (e) {

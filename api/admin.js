@@ -85,7 +85,7 @@ async function loadPipedrive(knownIds = new Set()) {
     const deals = (dealsRes.data || []).filter((d) => /^INTC \|/.test(d.title || '') || knownIds.has(d.id)).map((d) => ({
       id: d.id, title: d.title, stage_id: d.stage_id, pipeline_id: d.pipeline_id, status: d.status,
       owner: d.owner_name || d.user_id?.name || '', add_time: d.add_time, update_time: d.update_time,
-      stage_change_time: d.stage_change_time, activities: d.activities_count || 0, done_activities: d.done_activities_count || 0,
+      stage_change_time: d.stage_change_time, lost_time: d.lost_time || null, won_time: d.won_time || null, activities: d.activities_count || 0, done_activities: d.done_activities_count || 0,
       emails: d.email_messages_count || 0, notes: d.notes_count || 0, last_activity_date: d.last_activity_date,
       next_activity_date: d.next_activity_date, lost_reason: d.lost_reason, value: d.value,
       person: d.person_id ? { name: d.person_id.name, email: (d.person_id.email || [])[0]?.value, phone: (d.person_id.phone || [])[0]?.value } : null,
@@ -119,10 +119,12 @@ function summarizeFlow(items, deal, users) {
     if (it.object === 'dealChange') {
       // Skip only the deal's first 90 seconds (our own form writing it). Everything after counts,
       // including moves made by Pipedrive automations or integrations (marked as such).
-      if (ts - created < 90000) continue;
+      const isStatus = d.field_key === 'status' && d.new_value && d.new_value !== 'open';
+      if (ts - created < 90000 && !isStatus) continue;
       const via = d.change_source && d.change_source !== 'app' ? ` (via ${d.change_source})` : '';
       if (d.field_key === 'stage_id') touches.push({ ts, who, kind: 'stage', text: `Stage: ${d.additional_data?.old_value_formatted || d.old_value} → ${d.additional_data?.new_value_formatted || d.new_value}${via}` });
-      else if (['status', 'user_id', 'value', 'title'].includes(d.field_key)) touches.push({ ts, who, kind: 'edit', text: `${d.field_key} changed${via}` });
+      else if (isStatus) touches.push({ ts, who, kind: 'status', text: `Marked ${d.new_value}${via}` });
+      else if (['user_id', 'value', 'title'].includes(d.field_key)) touches.push({ ts, who, kind: 'edit', text: `${d.field_key} changed${via}` });
     } else if (it.object === 'activity') {
       if (ts - created < 90000) continue;
       touches.push({ ts, who, kind: d.type === 'call' ? 'call' : 'activity', text: `${d.done ? 'Done' : 'Planned'} ${d.type || 'activity'}: ${d.subject || ''}` });
@@ -197,13 +199,17 @@ function joinRows(leads, P) {
 // If the deal history shows no touch but Pipedrive says the stage changed after creation, count that move.
 function stageFallback(f, d) {
   const pt = (v) => (v ? new Date(String(v).replace(' ', 'T') + (String(v).endsWith('Z') ? '' : 'Z')).getTime() : NaN);
-  const created = pt(d.add_time), moved = pt(d.stage_change_time);
-  if (!isFinite(moved) || !isFinite(created) || moved - created < 90000) return f;
+  const created = pt(d.add_time);
+  const closed = pt(d.lost_time || d.won_time);
+  let moved = pt(d.stage_change_time);
+  // A deal marked lost/won counts as touched at that moment, however soon after creation.
+  if (isFinite(closed) && (!isFinite(moved) || moved - created < 90000)) moved = closed;
+  if (!isFinite(moved) || !isFinite(created) || (moved - created < 90000 && moved !== closed)) return f;
   if (f.first_at && f.last_at >= moved) return f;
   const o = { ...f, timeline: (f.timeline || []).slice() };
-  if (!o.first_at || moved < o.first_at) { o.first_at = moved; o.first_by = d.owner || ''; o.first_kind = 'stage'; }
+  if (!o.first_at || moved < o.first_at) { o.first_at = moved; o.first_by = d.owner || ''; o.first_kind = moved === closed ? (d.status || 'lost') : 'stage'; }
   o.last_at = Math.max(o.last_at || 0, moved);
-  if (!o.touches) { o.touches = 1; o.timeline.push({ ts: moved, at: moved, who: d.owner || '', kind: 'stage', text: 'Stage changed (from deal record)' }); }
+  if (!o.touches) { o.touches = 1; o.timeline.push({ ts: moved, at: moved, who: d.owner || '', kind: moved === closed ? 'status' : 'stage', text: moved === closed ? `Marked ${d.status || 'lost'} (from deal record)` : 'Stage changed (from deal record)' }); }
   return o;
 }
 const reached = (r, ms) => r.stageId != null && (ms.ids.includes(r.stageId) || r.pipelineId === 2);

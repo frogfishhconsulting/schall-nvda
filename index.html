@@ -21,6 +21,8 @@
     priorityMin: 500000,
     calendlyUrl: "https://calendly.com/adam-schallfirm/30min",
     calendlyName: "Adam",
+    // First-party funnel metrics for /admin/landing. Off until reviewed; ?metrics_test=1 forces it on (marked test).
+    metrics: false,
     caseStart: "2026-07-23",
     caseEnd: "2026-10-29",
     deadline: "2027-01-12",
@@ -662,6 +664,63 @@
       });
   });
 })();
+</script>
+<script>
+/* Landing page metrics (first-party, /api/track). Observes the page only; never changes the form or blocks submit. */
+(function(){ try {
+  var C = window.SBS_CONFIG || {}, forced = /[?&]metrics_test=1(&|$)/.test(location.search);
+  if (!C.metrics && !forced) return;
+  if (!navigator.sendBeacon && !window.fetch) return;
+  var sid; try { sid = sessionStorage.getItem('sbs_sid'); } catch(e){}
+  if (!sid || !/^[a-z0-9]{8,40}$/.test(sid)) { sid = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).replace(/[^a-z0-9]/g, ''); try { sessionStorage.setItem('sbs_sid', sid); } catch(e){} }
+  var attr = {}; try { attr = JSON.parse(sessionStorage.getItem('sbs_attr') || '{}'); } catch(e){}
+  var form = document.getElementById('intake'); if (!form) return;
+  var st = { started: false, step2: false, typed: false, submitted: false, block: '', scroll: 0 };
+  var visMs = 0, visSince = document.visibilityState === 'visible' ? Date.now() : 0;
+  function timeMs(){ return visMs + (visSince ? Date.now() - visSince : 0); }
+  function f(n){ var el = form.elements[n]; return el ? String(el.value || '').trim() : ''; }
+  function labelsSel(id, list){ var out = []; document.querySelectorAll('#' + id + ' .chip-btn.sel').forEach(function(b){ list.forEach(function(x){ if (x[1] === b.textContent) out.push(x[0]); }); }); return out; }
+  function snapshot(){
+    return { sid: sid, attr: attr, started: st.started, step2: st.step2, typed: st.typed, submitted: st.submitted, block: st.block,
+      time_ms: timeMs(), scroll: st.scroll, amount: labelsSel('amounts', C.amounts || [])[0] || '', windows: labelsSel('windows', C.windows || []),
+      consent: !!(form.elements.contact_consent && form.elements.contact_consent.checked), hp: !!f('company_website'),
+      mobile: !!(window.matchMedia && matchMedia('(pointer:coarse)').matches),
+      test: forced || /test|frogfish/i.test(String(attr.utm_source || '') + String(attr.utm_medium || '')),
+      contact: st.submitted ? {} : { first_name: f('first_name'), last_name: f('last_name'), email: f('email'), phone: f('phone') } };
+  }
+  function send(){ try {
+    var body = JSON.stringify(snapshot());
+    if (navigator.sendBeacon && navigator.sendBeacon('/api/track', new Blob([body], {type: 'text/plain'}))) return;
+    fetch('/api/track', {method: 'POST', body: body, keepalive: true, headers: {'Content-Type': 'text/plain'}}).catch(function(){});
+  } catch(e){} }
+
+  function start(){ if (!st.started){ st.started = true; send(); } }
+  ['focusin', 'click', 'input'].forEach(function(t){ form.addEventListener(t, start, true); });
+  form.addEventListener('input', function(e){ var n = e.target && e.target.name; if (/^(first_name|last_name|email|phone)$/.test(n || '') && !st.typed){ st.typed = true; } }, true);
+  form.addEventListener('change', function(e){ var n = e.target && e.target.name; if (/^(first_name|last_name|email|phone|contact_consent)$/.test(n || '')) send(); }, true);
+  var next1 = document.getElementById('next1');
+  if (next1) next1.addEventListener('click', function(){ setTimeout(function(){
+    var t = (document.getElementById('err1') || {}).textContent || '';
+    var b = /when you bought/i.test(t) ? 'no_window' : /only covers/i.test(t) ? 'outside_only' : /how much/i.test(t) ? 'no_amount' : '';
+    if (b){ st.block = b; send(); }
+  }, 0); });
+  function activeStep(){ var a = form.querySelector('.step.active'); return a ? a.getAttribute('data-step') : ''; }
+  new MutationObserver(function(){
+    var s = activeStep();
+    if (s === '2' && !st.step2){ st.step2 = true; send(); }
+    if (s === 'done' && !st.submitted){ st.submitted = true; st.step2 = true; st.typed = true; send(); }
+  }).observe(form, {attributes: true, subtree: true, attributeFilter: ['class']});
+  window.addEventListener('scroll', function(){
+    var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? Math.round((window.scrollY / max) * 100) : 100; if (p > st.scroll) st.scroll = Math.min(p, 100);
+  }, {passive: true});
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'hidden'){ if (visSince){ visMs += Date.now() - visSince; visSince = 0; } send(); }
+    else if (!visSince) visSince = Date.now();
+  });
+  window.addEventListener('pagehide', send);
+  send();
+} catch(e){} })();
 </script>
 <!-- CallRail dynamic number insertion (Schall, Brown & Schwartz company 573892924). Swaps (310) 301-3335 with a tracking number per visitor session. -->
 <script type="text/javascript" src="//cdn.callrail.com/companies/573892924/3f4371a59bd2858035ab/12/swap.js"></script>

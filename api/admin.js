@@ -225,7 +225,7 @@ form.spend input{border:1px solid #cfd6e3;border-radius:8px;padding:7px 9px;widt
 html.demo-blur td,html.demo-blur .kpi .v,html.demo-blur .deal .n,html.demo-blur .deal .m{filter:blur(5px)}html.demo-blur td:hover,html.demo-blur .deal:hover .n,html.demo-blur .deal:hover .m{filter:none}
 </style></head><body>
 <header><img src="/assets/sbs-logo-white.png" alt="Schall, Brown &amp; Schwartz"><div class="sub">Intel (INTC) campaign · FrogFish admin</div>
-<nav>${tab('/admin', 'Leads', 'leads')}${tab('/admin/pipeline', 'Pipeline', 'pipeline')}${tab('/admin/analytics', 'Analytics', 'analytics')}</nav>
+<nav>${tab('/admin', 'Leads', 'leads')}${tab('/admin/pipeline', 'Pipeline', 'pipeline')}${tab('/admin/analytics', 'Analytics', 'analytics')}${tab('/admin/landing', 'Landing page', 'landing')}</nav>
 <div class="tools"><a href="${qs(opts.test ? '' : 'test=1')}">${opts.test ? 'Hide test leads' : 'Show test leads'}</a><a href="/admin/export${qs(opts.test ? 'test=1' : '')}">Export CSV</a><button onclick="var r=document.documentElement;r.classList.toggle('demo-blur');try{localStorage.setItem('sbs_demo_blur',r.classList.contains('demo-blur')?'1':'0')}catch(e){}">Blur data</button><a href="/admin/logout">Sign out</a></div></header>
 <main>${opts.demo ? '<div class="note"><b>Demo data.</b> Made-up investors and Pipedrive activity to show how this view works. <a href="?">Switch to live data</a></div>' : ''}${body}<p class="muted small" style="margin-top:30px">Pipedrive data refreshes every 90 seconds. Times are Pacific. ${esc(opts.stamp || '')}</p></main></body></html>`;
 }
@@ -333,6 +333,110 @@ function viewAnalytics(rows, P, spend, test) {
   return h;
 }
 
+/* ---------------- landing page metrics (/admin/landing) ---------------- */
+// Visit snapshots written by /api/track. See that file for what is stored.
+const AMOUNT_LABEL = { under_100k: 'Under $100K', '100k_250k': '$100K to $250K', '250k_500k': '$250K to $500K', '500k_1m': '$500K to $1M', '1m_5m': '$1M to $5M', over_5m: 'Over $5M' };
+const WINDOW_LABEL = { '2026-07': 'Jul 23 to 31', '2026-08': 'August', '2026-09': 'September', '2026-10': 'Oct 1 to 29', outside: 'Other dates' };
+const ABANDON_AFTER = 30 * 60000; // no activity for 30 min and not submitted
+
+async function loadSessions(days) {
+  const min = Date.now() - days * 864e5;
+  const ids = (await pd.redis(['ZREVRANGEBYSCORE', 'lp:sessions', '+inf', String(min), 'LIMIT', '0', '20000'])) || [];
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  const out = [];
+  for (let i = 0; i < chunks.length; i += 5) {
+    const res = await Promise.all(chunks.slice(i, i + 5).map((c) => pd.redis(['MGET', ...c.map((x) => 'lp:s:' + x)])));
+    res.flat().forEach((v, j) => { if (v) { try { out.push(JSON.parse(v)); } catch (e) {} } });
+  }
+  return out;
+}
+
+const digits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+function secs(ms) { if (ms == null || !isFinite(ms)) return '–'; const s = Math.round(ms / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; }
+
+function viewLanding(all, leads, test, days, demo) {
+  const now = Date.now();
+  const S = all.filter((s) => (test || !s.test) && s.first_at >= now - days * 864e5);
+  const timed = S.map((s) => s.time_ms).filter((t) => t > 0);
+  const n = S.length;
+  const c = (k) => S.filter((s) => s[k]).length;
+  const steps = [['Visited the page', n], ['Started the form', c('started')], ['Finished step 1 (when and how much)', c('step2')], ['Started contact details', c('typed')], ['Submitted', c('submitted')]];
+  const qs = (extra) => { const p = []; if (demo) p.push('demo=1'); if (test) p.push('test=1'); if (extra) p.push(extra); return p.length ? '?' + p.join('&') : ''; };
+
+  let h = `<h1>Landing page</h1><div class="muted">How visitors use intc.schallfirm.com: time on page, form starts, and where people drop out of the form. Last ${days} days.
+  &nbsp;${[7, 30, 90].map((d) => d === days ? `<b>${d}d</b>` : `<a href="/admin/landing${qs('days=' + d)}">${d}d</a>`).join(' · ')}</div>`;
+  if (!n) h += `<div class="note">No visits recorded yet. Tracking runs when <b>metrics</b> is on in the page config, or on any visit with <code>?metrics_test=1</code> (counted as test).</div>`;
+  h += `<div class="kpis">${kpi('Visits', n.toLocaleString('en-US'))}${kpi('Avg time on page', secs(mean(timed)), 'tab visible only')}${kpi('Median time on page', secs(median(timed)))}${kpi('Form start rate', pct(c('started'), n), `${c('started')} of ${n}`)}${kpi('Submit rate', pct(c('submitted'), n), `${c('submitted')} submitted`)}${kpi('Started form, then left', pct(c('started') - c('submitted'), c('started')), 'of form starts')}${kpi('Median scroll depth', (median(S.map((s) => s.scroll || 0)) ?? 0) + '%')}</div>`;
+
+  // Funnel with step-to-step drop-off
+  const maxS = Math.max(1, n);
+  h += `<div class="grid2"><div><h2>Form funnel</h2><div class="card"><table><thead><tr><th>Step</th><th>Visits</th><th>% of visits</th><th>Lost at this step</th></tr></thead><tbody>${steps.map(([l, v], i) => {
+    const prev = i ? steps[i - 1][1] : null, lost = prev != null ? prev - v : null;
+    return `<tr><td><b>${esc(l)}</b><div class="bar" style="margin:4px 0 0"><div class="b" style="width:${(v / maxS) * 220}px;height:8px"></div></div></td><td>${v}</td><td>${pct(v, n)}</td><td>${lost == null ? '–' : `<span class="${lost && prev && lost / prev > 0.5 ? 'bad' : 'warn'}">${lost} (${pct(lost, prev)})</span>`}</td></tr>`;
+  }).join('')}</tbody></table></div></div>`;
+  const B = { outside_only: 'Bought only outside the class period', no_window: 'Clicked Continue without picking when they bought', no_amount: 'Clicked Continue without picking an amount' };
+  const blocks = Object.keys(B).map((k) => [B[k], S.filter((s) => s.blocks && s.blocks[k]).length]);
+  const dev = [['Mobile', S.filter((s) => s.mobile)], ['Desktop', S.filter((s) => !s.mobile)]];
+  h += `<div><h2>Step 1 stoppers</h2><div class="card"><table><thead><tr><th>What happened</th><th>Visits</th></tr></thead><tbody>${blocks.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${v}</td></tr>`).join('')}</tbody></table></div>
+  <h2>By device</h2><div class="card"><table><thead><tr><th>Device</th><th>Visits</th><th>Avg time</th><th>Started</th><th>Submitted</th></tr></thead><tbody>${dev.map(([l, g]) => `<tr><td><b>${l}</b></td><td>${g.length}</td><td>${secs(mean(g.map((s) => s.time_ms).filter((t) => t > 0)))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.submitted).length, g.length)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+
+  // By channel
+  const ch = {};
+  S.forEach((s) => { const k = channelOf(s.attr || {}); (ch[k] = ch[k] || []).push(s); });
+  h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Visits</th><th>Avg time</th><th>Median time</th><th>Started form</th><th>Finished step 1</th><th>Started contact</th><th>Submitted</th><th>Visit to lead</th></tr></thead><tbody>${Object.entries(ch).sort((a, b) => b[1].length - a[1].length).map(([k, g]) => { const t = g.map((s) => s.time_ms).filter((x) => x > 0); return `<tr><td><b>${esc(k)}</b></td><td>${g.length}</td><td>${secs(mean(t))}</td><td>${secs(median(t))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.step2).length, g.length)}</td><td>${pct(g.filter((s) => s.typed).length, g.length)}</td><td>${g.filter((s) => s.submitted).length}</td><td>${pct(g.filter((s) => s.submitted).length, g.length)}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No visits yet.</td></tr>'}</tbody></table></div>`;
+
+  // By campaign / ad
+  const ad = {};
+  S.forEach((s) => { const a = s.attr || {}; const k = `${channelOf(a)} · ${a.utm_campaign || '(no campaign)'} · ${a.utm_content || a.utm_term || '(no ad tag)'}`; (ad[k] = ad[k] || []).push(s); });
+  h += `<h2>By campaign and ad</h2><div class="card"><table><thead><tr><th>Channel · campaign · ad</th><th>Visits</th><th>Avg time</th><th>Started form</th><th>Submitted</th><th>Visit to lead</th></tr></thead><tbody>${Object.entries(ad).sort((a, b) => b[1].length - a[1].length).slice(0, 40).map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.length}</td><td>${secs(mean(g.map((s) => s.time_ms).filter((x) => x > 0)))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${g.filter((s) => s.submitted).length}</td><td>${pct(g.filter((s) => s.submitted).length, g.length)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No visits yet.</td></tr>'}</tbody></table></div>`;
+
+  // By day
+  const byDay = {};
+  S.forEach((s) => { const d = fmtDay(s.first_at); const r = (byDay[d] = byDay[d] || { v: 0, st: 0, sub: 0, t: [] }); r.v++; if (s.started) r.st++; if (s.submitted) r.sub++; if (s.time_ms > 0) r.t.push(s.time_ms); });
+  h += `<h2>By day</h2><div class="card"><table><thead><tr><th>Day (Pacific)</th><th>Visits</th><th>Avg time</th><th>Form starts</th><th>Start rate</th><th>Submitted</th><th>Visit to lead</th></tr></thead><tbody>${Object.keys(byDay).sort().reverse().map((d) => { const r = byDay[d]; return `<tr><td>${d}</td><td>${r.v}</td><td>${secs(mean(r.t))}</td><td>${r.st}</td><td>${pct(r.st, r.v)}</td><td>${r.sub}</td><td>${pct(r.sub, r.v)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No visits yet.</td></tr>'}</tbody></table></div>`;
+
+  // Abandoned leads: typed an email or phone, never submitted, quiet for 30+ minutes
+  const subEmails = new Set(leads.map((l) => String(l.email || '').toLowerCase()).filter(Boolean));
+  const subPhones = new Set(leads.map((l) => digits(l.phone)).filter((p) => p.length === 10));
+  const ab = S.filter((s) => !s.submitted && s.typed && s.contact && (s.contact.email || digits(s.contact.phone).length >= 7) && now - s.last_at > ABANDON_AFTER)
+    .map((s) => ({ s, later: subEmails.has(String(s.contact.email || '').toLowerCase()) || subPhones.has(digits(s.contact.phone)) }))
+    .sort((a, b) => b.s.last_at - a.s.last_at);
+  h += `<h2>Abandoned leads (${ab.filter((x) => !x.later).length})</h2><div class="note">People who typed an email or phone into step 2 but never submitted, with no activity for 30 minutes. They did <b>not</b> submit the form, so the consent column shows only whether the box was ticked when they left. These are <b>not</b> sent to Pipedrive, Slack or ad platforms. Whether to contact them is the firm's decision.</div>`;
+  h += `<div class="card"><table><thead><tr><th>Last active</th><th>Name</th><th>Email</th><th>Phone</th><th>Invested</th><th>Bought</th><th>Consent box</th><th>Channel</th><th>Campaign / ad</th><th>Time on page</th><th>Later submitted?</th></tr></thead><tbody>${ab.map(({ s, later }) => `<tr class="${later || s.test ? 'test' : ''}"><td>${esc(fmtDT(s.last_at))}${s.test ? ' <span class="small warn">TEST</span>' : ''}</td><td><b>${esc(`${s.contact.first_name || ''} ${s.contact.last_name || ''}`.trim() || '–')}</b></td><td>${esc(s.contact.email || '–')}</td><td>${esc(s.contact.phone || '–')}</td><td>${esc(AMOUNT_LABEL[s.amount] || '–')}</td><td>${esc((s.windows || []).map((w) => WINDOW_LABEL[w] || w).join(', ') || '–')}</td><td>${s.consent ? '<span class="ok">Ticked</span>' : '<span class="muted">Not ticked</span>'}</td><td>${esc(channelOf(s.attr || {}))}</td><td>${esc([s.attr?.utm_campaign, s.attr?.utm_content || s.attr?.utm_term].filter(Boolean).join(' · ') || '–')}</td><td>${secs(s.time_ms)}</td><td>${later ? '<span class="ok">Yes, in Leads</span>' : '<span class="muted">No</span>'}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">None yet.</td></tr>'}</tbody></table></div>`;
+  return h;
+}
+
+function mockSessions() {
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const now = Date.now(), out = [];
+  const ADS = { google: ['1 · Intel lawsuit (core)', '2 · Lead plaintiff / deadline', '3 · Securities fraud / losses', '4 · Lawyer / attorney'], meta: ['video_a', 'video_b', 'video_c', 'static_500k', 'static_crash', 'static_paper', 'static_deadline'] };
+  const FN = ['Gordon', 'Irene', 'Walter', 'Sylvia', 'Dennis', 'Maureen', 'Philip', 'Lorraine'], LN = ['Ashford', 'Bellamy', 'Crane', 'Draper', 'Ellison', 'Fairbanks'];
+  for (let i = 0; i < 1400; i++) {
+    const ago = rnd() * 21 * 864e5, first = now - ago, ch = rnd() < 0.55 ? 'google' : 'meta', mobile = rnd() < (ch === 'meta' ? 0.85 : 0.6);
+    const s = { first_at: first, last_at: first, attr: { utm_source: ch, utm_campaign: ch === 'google' ? 'intc_class_action' : 'intc_lead_plaintiff', utm_content: pick(ADS[ch]), [ch === 'google' ? 'gclid' : 'fbclid']: '1' }, mobile, blocks: {} };
+    s.scroll = Math.round(15 + rnd() * 85);
+    s.started = rnd() < (ch === 'google' ? 0.34 : 0.22);
+    if (s.started && rnd() < 0.07) s.blocks.outside_only = true;
+    if (s.started && rnd() < 0.05) s.blocks.no_amount = true;
+    s.step2 = s.started && !s.blocks.outside_only && rnd() < 0.62;
+    if (s.step2) { s.amount = pick(Object.keys(AMOUNT_LABEL)); s.windows = [pick(['2026-07', '2026-08', '2026-09', '2026-10'])]; }
+    s.typed = s.step2 && rnd() < 0.74;
+    s.submitted = s.typed && rnd() < 0.68;
+    s.time_ms = Math.round((s.submitted ? 150 : s.started ? 95 : 28) * 1000 * (0.3 + rnd() * 1.6));
+    s.last_at = first + s.time_ms;
+    if (s.typed && !s.submitted) {
+      const fn = pick(FN), ln = pick(LN), r = rnd();
+      s.contact = { first_name: fn, last_name: r < 0.8 ? ln : '', email: r < 0.85 ? `${fn}.${ln}`.toLowerCase() + '@example.com' : '', phone: r > 0.3 ? `(555) 01${i % 10}-${String(1000 + i).slice(-4)}` : '' };
+      s.consent = rnd() < 0.3;
+    }
+    out.push(s);
+  }
+  return out;
+}
+
 function csv(rows) {
   const cols = ['received_pt', 'tier', 'priority', 'name', 'email', 'phone', 'invested', 'bought', 'consent', 'pipedrive_deal', 'stage', 'owner', 'first_touch_pt', 'first_touch_by', 'response_minutes', 'touches', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id', 'test'];
   const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
@@ -403,7 +507,7 @@ function mockData() {
 }
 
 /* ---------------- login ---------------- */
-const VIEW_PATH = { leads: '/admin', pipeline: '/admin/pipeline', analytics: '/admin/analytics', export: '/admin/export' };
+const VIEW_PATH = { leads: '/admin', pipeline: '/admin/pipeline', analytics: '/admin/analytics', landing: '/admin/landing', export: '/admin/export' };
 function requestedPath(req, view) {
   const q = new URLSearchParams();
   ['demo', 'test'].forEach((k) => { if (req.query && req.query[k]) q.set(k, String(req.query[k])); });
@@ -489,6 +593,12 @@ module.exports = async (req, res) => {
       const num = (v) => { const n = Number(String(v || '').replace(/[$,\s]/g, '')); return isFinite(n) && n >= 0 ? n : 0; };
       await pd.redis(['SET', 'admin:spend', JSON.stringify({ google: num(body.google), meta: num(body.meta), updated_at: new Date().toISOString() })]);
       res.setHeader('Location', '/admin/analytics'); return res.status(303).end();
+    }
+    if (view === 'landing') {
+      const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+      const [sessions, lds] = demo ? [mockSessions(), mockData().leads] : await Promise.all([loadSessions(days), loadLeads()]);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(page('Landing page', 'landing', viewLanding(sessions, lds, test, days, demo), { test, demo, stamp: `Loaded ${fmtDT(Date.now())}.` }));
     }
     let leads, P, spend;
     if (demo) ({ leads, P, spend } = mockData());

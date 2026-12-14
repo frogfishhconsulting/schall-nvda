@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const pd = require('../lib/pipedrive');
 const auth = require('../lib/adminAuth');
 const adspend = require('../lib/adspend');
+const callrail = require('../lib/callrail');
 
 const TZ = 'America/Los_Angeles';
 const NAVY = '#15274e', RED = '#9d2121', GRN = '#0a7d4f', AMB = '#b25e00', MUT = '#8a93a3', INK = '#1f2937';
@@ -226,7 +227,7 @@ form.spend input{border:1px solid #cfd6e3;border-radius:8px;padding:7px 9px;widt
 html.demo-blur td,html.demo-blur .kpi .v,html.demo-blur .deal .n,html.demo-blur .deal .m{filter:blur(5px)}html.demo-blur td:hover,html.demo-blur .deal:hover .n,html.demo-blur .deal:hover .m{filter:none}
 </style></head><body>
 <header><img src="/assets/sbs-logo-white.png" alt="Schall, Brown &amp; Schwartz"><div class="sub">Intel (INTC) campaign · FrogFish admin</div>
-<nav>${tab('/admin', 'Leads', 'leads')}${tab('/admin/pipeline', 'Pipeline', 'pipeline')}${tab('/admin/analytics', 'Analytics', 'analytics')}${tab('/admin/landing', 'Landing page', 'landing')}</nav>
+<nav>${tab('/admin', 'Leads', 'leads')}${tab('/admin/pipeline', 'Pipeline', 'pipeline')}${tab('/admin/analytics', 'Analytics', 'analytics')}${tab('/admin/calls', 'Calls', 'calls')}${tab('/admin/landing', 'Landing page', 'landing')}</nav>
 <div class="tools"><a href="${qs(opts.test ? '' : 'test=1')}">${opts.test ? 'Hide test leads' : 'Show test leads'}</a><a href="/admin/export${qs(opts.test ? 'test=1' : '')}">Export CSV</a><button onclick="var r=document.documentElement;r.classList.toggle('demo-blur');try{localStorage.setItem('sbs_demo_blur',r.classList.contains('demo-blur')?'1':'0')}catch(e){}">Blur data</button><a href="/admin/logout">Sign out</a></div></header>
 <main>${opts.demo ? '<div class="note"><b>Demo data.</b> Made-up investors and Pipedrive activity to show how this view works. <a href="?">Switch to live data</a></div>' : ''}${body}<p class="muted small" style="margin-top:30px">Pipedrive data refreshes every 90 seconds. Times are Pacific. ${esc(opts.stamp || '')}</p></main></body></html>`;
 }
@@ -288,6 +289,7 @@ function viewPipeline(rows, P, test) {
 }
 
 function viewAnalytics(rows, P, spend, test, X = {}) {
+  const calls = (X.calls || []).filter((c) => test || !c.test);
   const live = rows.filter((r) => test || !r.test);
   const adRows = X.adRows || [], synced = adRows.length > 0;
   const spendBy = synced ? { google: adRows.filter((x) => x.p === 'google').reduce((a, x) => a + x.spend, 0), meta: adRows.filter((x) => x.p === 'meta').reduce((a, x) => a + x.spend, 0) }
@@ -296,16 +298,16 @@ function viewAnalytics(rows, P, spend, test, X = {}) {
   const prio = live.filter((r) => r.priority);
   const acted = live.filter((r) => r.firstAt);
   let h = `<h1>Analytics</h1><div class="muted">Lead flow, quality and how far leads get in Schall's pipeline, by channel.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), synced ? 'Google Ads + Meta, synced hourly' : spend.updated_at ? 'manual, updated ' + esc(fmtDT(spend.updated_at)) : 'not connected yet')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), synced ? 'Google Ads + Meta, synced hourly' : spend.updated_at ? 'manual, updated ' + esc(fmtDT(spend.updated_at)) : 'not connected yet')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}${kpi('Calls', calls.length, `${calls.filter((c) => c.first_call).length} first-time · ${pct(calls.filter((c) => c.answered).length, calls.length)} answered`)}${kpi('Cost per lead or call', totalSpend && (live.length + calls.filter((c) => c.first_call).length) ? money(totalSpend / (live.length + calls.filter((c) => c.first_call).length)) : '–', 'form leads + first-time callers')}</div>`;
 
   // By channel
-  const chans = [...new Set(live.map((r) => r.channel))].sort();
-  h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Leads</th><th>Priority</th><th>Priority %</th><th>Spend</th><th>CPL</th><th>Cost / priority</th><th>Contacted</th><th>Median response</th>${MILESTONES.map((m) => `<th>${esc(m.label)}</th>`).join('')}</tr></thead><tbody>`;
+  const chans = [...new Set(live.map((r) => r.channel).concat(calls.map((c) => channelOf(c.attr))))].sort();
+  h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Leads</th><th>Calls</th><th>Priority</th><th>Priority %</th><th>Spend</th><th>CPL</th><th>Cost / priority</th><th>Contacted</th><th>Median response</th>${MILESTONES.map((m) => `<th>${esc(m.label)}</th>`).join('')}</tr></thead><tbody>`;
   for (const c of chans) {
     const g = live.filter((r) => r.channel === c), gp = g.filter((r) => r.priority), sp = spendBy[c.toLowerCase()] || 0;
-    h += `<tr><td><b>${esc(c)}</b></td><td>${g.length}</td><td>${gp.length}</td><td>${pct(gp.length, g.length)}</td><td>${sp ? money(sp) : '–'}</td><td>${sp && g.length ? money(sp / g.length) : '–'}</td><td>${sp && gp.length ? money(sp / gp.length) : '–'}</td><td>${pct(g.filter((r) => r.firstAt).length, g.length)}</td><td>${dur(median(g.filter((r) => r.firstAt).map((r) => r.firstAt - r.created)))}</td>${MILESTONES.map((m) => `<td>${g.filter((r) => reached(r, m)).length}</td>`).join('')}</tr>`;
+    h += `<tr><td><b>${esc(c)}</b></td><td>${g.length}</td><td>${calls.filter((x) => channelOf(x.attr) === c).length}</td><td>${gp.length}</td><td>${pct(gp.length, g.length)}</td><td>${sp ? money(sp) : '–'}</td><td>${sp && g.length ? money(sp / g.length) : '–'}</td><td>${sp && gp.length ? money(sp / gp.length) : '–'}</td><td>${pct(g.filter((r) => r.firstAt).length, g.length)}</td><td>${dur(median(g.filter((r) => r.firstAt).map((r) => r.firstAt - r.created)))}</td>${MILESTONES.map((m) => `<td>${g.filter((r) => reached(r, m)).length}</td>`).join('')}</tr>`;
   }
-  if (!chans.length) h += `<tr><td colspan="13" class="muted">No leads yet.</td></tr>`;
+  if (!chans.length) h += `<tr><td colspan="14" class="muted">No leads yet.</td></tr>`;
   h += `</tbody></table></div>`;
 
   // Funnel + tier mix
@@ -323,15 +325,15 @@ function viewAnalytics(rows, P, spend, test, X = {}) {
   const maxD = Math.max(1, ...dayKeys.map((d) => byDay[d].all));
   h += `<h2>Leads per day</h2><div class="card" style="padding:16px"><div style="display:flex;align-items:flex-end;gap:6px;height:160px">${dayKeys.map((d) => `<div title="${d}: ${byDay[d].all} leads, ${byDay[d].prio} priority" style="flex:1;max-width:40px;display:flex;flex-direction:column;justify-content:flex-end;height:100%"><div style="background:${GRN};height:${(byDay[d].prio / maxD) * 100}%"></div><div style="background:${NAVY};height:${((byDay[d].all - byDay[d].prio) / maxD) * 100}%;border-radius:4px 4px 0 0"></div></div>`).join('') || '<span class="muted">No leads yet.</span>'}</div><div class="small muted" style="margin-top:6px">${dayKeys[0] || ''} to ${dayKeys[dayKeys.length - 1] || ''} · green = priority</div></div>`;
 
-  h += adTable(live, adRows, X.sessions || [], test);
-  h += spendByDay(live, adRows);
+  h += adTable(live, adRows, X.sessions || [], test, calls);
+  h += spendByDay(live, adRows, calls);
 
   // Speed to lead by owner
   const owners = [...new Set(live.filter((r) => r.owner).map((r) => r.owner))];
   h += `<h2>Speed to lead (firm follow-up)</h2><div class="card"><table><thead><tr><th>Owner</th><th>Leads</th><th>Touched</th><th>Median first response</th><th>Within 1 hour</th><th>Within 24 hours</th><th>Calls logged</th></tr></thead><tbody>${owners.map((o) => { const g = live.filter((r) => r.owner === o), t = g.filter((r) => r.firstAt); return `<tr><td><b>${esc(o)}</b></td><td>${g.length}</td><td>${t.length}</td><td>${dur(median(t.map((r) => r.firstAt - r.created)))}</td><td>${t.filter((r) => r.firstAt - r.created <= 36e5).length}</td><td>${t.filter((r) => r.firstAt - r.created <= 864e5).length}</td><td>${g.reduce((a, r) => a + r.calls, 0)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No Pipedrive owners yet.</td></tr>'}</tbody></table></div>`;
 
   const st = X.status, line = (n, label) => { const v = st && st[n]; return `<div><b>${label}:</b> ${!v ? '<span class="muted">never synced</span>' : v.ok ? `<span class="ok">OK</span> · ${v.rows} rows · ${money(v.spend)} in ${esc(st.since)} to ${esc(st.until)}` : `<span class="${v.note ? 'warn' : 'bad'}">${esc(v.note || v.error)}</span>`}</div>`; };
-  h += `<h2>Ad spend sync</h2><div class="card" style="padding:16px"><div class="small">${line('google', 'Google Ads')}${line('meta', 'Meta')}<div class="muted" style="margin-top:4px">${st ? 'Last sync ' + esc(fmtDT(st.at)) + '. ' : ''}Runs every hour (last 3 days). "Sync now" re-pulls the last 90 days.</div></div>
+  h += `<h2>Ad spend sync</h2><div class="card" style="padding:16px"><div class="small">${line('google', 'Google Ads')}${line('meta', 'Meta')}<div><b>CallRail:</b> ${!X.callStatus ? '<span class="muted">never synced</span>' : X.callStatus.ok ? `<span class="ok">OK</span> · ${X.callStatus.rows} calls in ${esc(X.callStatus.since)} to ${esc(X.callStatus.until)}` : `<span class="${X.callStatus.note ? 'warn' : 'bad'}">${esc(X.callStatus.note || X.callStatus.error)}</span>`}</div><div class="muted" style="margin-top:4px">${st ? 'Last sync ' + esc(fmtDT(st.at)) + '. ' : ''}Runs every hour (last 3 days). "Sync now" re-pulls the last 90 days.</div></div>
 <form method="post" action="/admin/sync${X.demo ? '?demo=1' : ''}" style="margin-top:12px"><button type="submit" style="background:${NAVY};color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer">Sync now</button></form>
 ${synced ? '' : `<div style="margin-top:16px"><div class="small muted" style="margin-bottom:6px">Until the sync is connected, cost figures use these manual totals:</div><form class="spend" method="post" action="/admin/analytics"><label>Google Ads ($)<input name="google" inputmode="decimal" value="${esc(spend.google || '')}"></label><label>Meta ($)<input name="meta" inputmode="decimal" value="${esc(spend.meta || '')}"></label><button type="submit">Save spend</button></form></div>`}</div>`;
   return h;
@@ -340,36 +342,38 @@ ${synced ? '' : `<div style="margin-top:16px"><div class="small muted" style="ma
 
 /* ---------------- spend joined to ads, visits, leads, pipeline ---------------- */
 const SPEND_SINCE = '2026-11-01';
-function adTable(live, adRows, sessions, test) {
+function adTable(live, adRows, sessions, test, calls = []) {
   const G = {};
-  const g = (k) => (G[k] = G[k] || { k, p: '', camps: new Set(), grps: new Set(), ads: new Set(), spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [] });
+  const g = (k) => (G[k] = G[k] || { k, p: '', camps: new Set(), grps: new Set(), ads: new Set(), spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [], calls: [] });
   adRows.forEach((x) => { const o = g(x.key); o.p = x.p; o.camps.add(x.camp); if (x.grp) o.grps.add(x.grp); if (x.ad) o.ads.add(x.ad); o.spend += x.spend; o.impr += x.impr; o.clicks += x.link_clicks || x.clicks; });
   sessions.filter((v) => test || !v.test).forEach((v) => { const k = adspend.adKey(v.attr); if (!k) return; const o = g(k); o.visits++; if (v.started) o.starts++; });
   live.forEach((r) => { const k = r.adKey || 'none:' + r.channel + ' · ' + (r.utm.c || '(no campaign)') + ' · ' + (r.utm.ct || r.utm.t || '(no ad tag)'); g(k).leads.push(r); });
+  calls.forEach((c) => { const k = c.key || 'none:' + channelOf(c.attr) + ' · ' + (c.attr.utm_campaign || c.campaign || '(no campaign)') + ' · ' + (c.attr.utm_content || c.keywords || '(no ad tag)'); g(k).calls.push(c); });
   const label = (o) => {
     if (o.camps.size) return `<b>${o.p === 'google' ? 'Google' : 'Meta'}</b> · ${esc([...o.camps].join(', '))}<div class="small muted">${esc(o.p === 'google' ? [...o.grps].join(', ') : `${o.k.slice(2)} · ${[...o.ads].slice(0, 3).join(', ')}${o.ads.size > 3 ? ' +' + (o.ads.size - 3) : ''}`)}</div>`;
     if (o.k.startsWith('none:')) return `${esc(o.k.slice(5))}<div class="small muted">no ad tag to match</div>`;
     return `${esc(o.k)}<div class="small muted">no spend synced for this ad</div>`;
   };
-  const list = Object.values(G).filter((o) => o.spend || o.leads.length || o.visits).sort((a, b) => b.spend - a.spend || b.leads.length - a.leads.length);
-  const T = { spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [] };
-  list.forEach((o) => { T.spend += o.spend; T.impr += o.impr; T.clicks += o.clicks; T.visits += o.visits; T.starts += o.starts; T.leads.push(...o.leads); });
+  const list = Object.values(G).filter((o) => o.spend || o.leads.length || o.visits || o.calls.length).sort((a, b) => b.spend - a.spend || b.leads.length - a.leads.length);
+  const T = { spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [], calls: [] };
+  list.forEach((o) => { T.spend += o.spend; T.impr += o.impr; T.clicks += o.clicks; T.visits += o.visits; T.starts += o.starts; T.leads.push(...o.leads); T.calls.push(...o.calls); });
   const cell = (o) => { const L = o.leads, pr = L.filter((r) => r.priority).length;
-    return `<td>${o.spend ? money(o.spend) : '–'}</td><td>${o.impr ? o.impr.toLocaleString('en-US') : '–'}</td><td>${o.clicks || '–'}</td><td>${o.impr ? pct(o.clicks, o.impr) : '–'}</td><td>${o.clicks && o.spend ? '$' + (o.spend / o.clicks).toFixed(2) : '–'}</td><td>${o.visits || '–'}</td><td>${o.starts || '–'}</td><td><b>${L.length}</b></td><td>${pr}</td><td>${o.spend && L.length ? money(o.spend / L.length) : '–'}</td><td>${o.spend && pr ? money(o.spend / pr) : '–'}</td><td>${L.filter((r) => r.firstAt).length}</td><td>${L.filter((r) => reached(r, MILESTONES[1])).length}</td><td>${L.filter((r) => reached(r, MILESTONES[3])).length}</td>`; };
-  return `<h2>By campaign and ad: spend to signed case</h2><div class="muted small" style="margin:-4px 0 8px">Spend, impressions and clicks from the ad platforms. Visits and form starts from this page's tracking. Leads, contact and retainers from the lead store and Pipedrive.</div>
-<div class="card"><table><thead><tr><th>Ad (campaign · ad group or ad)</th><th>Spend</th><th>Impr.</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>Visits</th><th>Form starts</th><th>Leads</th><th>Priority</th><th>Cost / lead</th><th>Cost / priority</th><th>Contacted</th><th>Retainer signed</th><th>All docs signed</th></tr></thead><tbody>
-${list.map((o) => `<tr><td style="white-space:normal;min-width:260px">${label(o)}</td>${cell(o)}</tr>`).join('') || '<tr><td colspan="15" class="muted">No spend or leads yet.</td></tr>'}
+    return `<td>${o.spend ? money(o.spend) : '–'}</td><td>${o.impr ? o.impr.toLocaleString('en-US') : '–'}</td><td>${o.clicks || '–'}</td><td>${o.impr ? pct(o.clicks, o.impr) : '–'}</td><td>${o.clicks && o.spend ? '$' + (o.spend / o.clicks).toFixed(2) : '–'}</td><td>${o.visits || '–'}</td><td>${o.starts || '–'}</td><td><b>${L.length}</b></td><td>${o.calls.length ? `${o.calls.length}<div class="small muted">${o.calls.filter((c) => c.first_call).length} new</div>` : '–'}</td><td>${pr}</td><td>${o.spend && L.length ? money(o.spend / L.length) : '–'}</td><td>${o.spend && pr ? money(o.spend / pr) : '–'}</td><td>${L.filter((r) => r.firstAt).length}</td><td>${L.filter((r) => reached(r, MILESTONES[1])).length}</td><td>${L.filter((r) => reached(r, MILESTONES[3])).length}</td>`; };
+  return `<h2>By campaign and ad: spend to signed case</h2><div class="muted small" style="margin:-4px 0 8px">Spend, impressions and clicks from the ad platforms. Visits and form starts from this page's tracking. Leads, contact and retainers from the lead store and Pipedrive. Calls from CallRail, matched by the caller's landing page tags.</div>
+<div class="card"><table><thead><tr><th>Ad (campaign · ad group or ad)</th><th>Spend</th><th>Impr.</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>Visits</th><th>Form starts</th><th>Leads</th><th>Calls</th><th>Priority</th><th>Cost / lead</th><th>Cost / priority</th><th>Contacted</th><th>Retainer signed</th><th>All docs signed</th></tr></thead><tbody>
+${list.map((o) => `<tr><td style="white-space:normal;min-width:260px">${label(o)}</td>${cell(o)}</tr>`).join('') || '<tr><td colspan="16" class="muted">No spend, leads or calls yet.</td></tr>'}
 ${list.length ? `<tr><td><b>Total</b></td>${cell(T)}</tr>` : ''}</tbody></table></div>`;
 }
 
-function spendByDay(live, adRows) {
+function spendByDay(live, adRows, calls = []) {
   if (!adRows.length) return '';
   const D = {};
-  const d = (k) => (D[k] = D[k] || { g: 0, m: 0, clicks: 0, leads: 0, prio: 0 });
+  const d = (k) => (D[k] = D[k] || { g: 0, m: 0, clicks: 0, leads: 0, prio: 0, calls: 0 });
   adRows.forEach((x) => { const o = d(x.date); o[x.p === 'google' ? 'g' : 'm'] += x.spend; o.clicks += x.link_clicks || x.clicks; });
   live.forEach((r) => { const o = d(fmtDay(r.created)); o.leads++; if (r.priority) o.prio++; });
+  calls.forEach((c) => { d(fmtDay(c.at)).calls++; });
   const keys = Object.keys(D).sort().reverse().slice(0, 45);
-  return `<h2>Spend and leads by day</h2><div class="card"><table><thead><tr><th>Day</th><th>Google</th><th>Meta</th><th>Total spend</th><th>Clicks</th><th>Leads</th><th>Priority</th><th>Cost / lead</th></tr></thead><tbody>${keys.map((k) => { const o = D[k], t = o.g + o.m; return `<tr><td>${k}</td><td>${o.g ? money(o.g) : '–'}</td><td>${o.m ? money(o.m) : '–'}</td><td><b>${t ? money(t) : '–'}</b></td><td>${o.clicks || '–'}</td><td>${o.leads}</td><td>${o.prio}</td><td>${t && o.leads ? money(t / o.leads) : '–'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  return `<h2>Spend, leads and calls by day</h2><div class="card"><table><thead><tr><th>Day</th><th>Google</th><th>Meta</th><th>Total spend</th><th>Clicks</th><th>Leads</th><th>Calls</th><th>Priority</th><th>Cost / lead</th></tr></thead><tbody>${keys.map((k) => { const o = D[k], t = o.g + o.m; return `<tr><td>${k}</td><td>${o.g ? money(o.g) : '–'}</td><td>${o.m ? money(o.m) : '–'}</td><td><b>${t ? money(t) : '–'}</b></td><td>${o.clicks || '–'}</td><td>${o.leads}</td><td>${o.calls || '–'}</td><td>${o.prio}</td><td>${t && o.leads ? money(t / o.leads) : '–'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
 function mockAdRows(leads) {
@@ -383,6 +387,40 @@ function mockAdRows(leads) {
       rows.push({ p: v.p, date, camp: v.camp, grp: v.p === 'google' ? v.content : 'US · Broad · Website Lead (Pixel)', ad: v.p === 'meta' ? v.content.replace('_', ' ') : '', key, spend: Math.round(clicks * (v.p === 'google' ? 6.5 : 2.8) * 100) / 100, impr, clicks, link_clicks: clicks }); });
   }
   return rows;
+}
+
+
+/* ---------------- calls (/admin/calls) ---------------- */
+const digits10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+function viewCalls(all, leads, test, st) {
+  const C = all.filter((c) => test || !c.test).sort((a, b) => b.at - a.at);
+  const formPhones = new Set(leads.map((l) => digits10(l.phone)).filter((p) => p.length === 10));
+  const answered = C.filter((c) => c.answered), first = C.filter((c) => c.first_call), long = C.filter((c) => c.duration >= 60);
+  const missed = C.filter((c) => !c.answered);
+  let h = `<h1>Calls</h1><div class="muted">Inbound calls to the landing page's CallRail numbers, with the ad that brought each caller. Synced hourly.</div>`;
+  if (!st || st.ok === false) h += `<div class="note">CallRail sync: ${esc(st ? st.note || st.error : 'not run yet')}. Add <code>CALLRAIL_API_KEY</code> in Vercel, redeploy, then use Sync now on Analytics.</div>`;
+  h += `<div class="kpis">${kpi('Calls', C.length)}${kpi('First-time callers', first.length, pct(first.length, C.length) + ' of calls')}${kpi('Answered', pct(answered.length, C.length), `${missed.length} missed or voicemail`)}${kpi('Calls 60s+', long.length, 'a real conversation')}${kpi('Median length', dur(median(answered.map((c) => c.duration * 1000))), 'answered calls')}${kpi('Also submitted the form', C.filter((c) => formPhones.has(digits10(c.phone))).length, 'same phone number')}</div>`;
+  const by = {};
+  C.forEach((c) => { const k = channelOf(c.attr); (by[k] = by[k] || []).push(c); });
+  h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Calls</th><th>First-time</th><th>Answered</th><th>60s+</th><th>Median length</th></tr></thead><tbody>${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, g]) => `<tr><td><b>${esc(k)}</b></td><td>${g.length}</td><td>${g.filter((c) => c.first_call).length}</td><td>${pct(g.filter((c) => c.answered).length, g.length)}</td><td>${g.filter((c) => c.duration >= 60).length}</td><td>${dur(median(g.filter((c) => c.answered).map((c) => c.duration * 1000)))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No calls yet.</td></tr>'}</tbody></table></div>`;
+  h += `<h2>All calls</h2><div class="card"><table><thead><tr><th>When</th><th>Caller</th><th>Phone</th><th>From</th><th>Result</th><th>Length</th><th>First call</th><th>Channel</th><th>Campaign · keyword / ad</th><th>Also a form lead</th></tr></thead><tbody>${C.map((c) => `<tr class="${c.test ? 'test' : ''}"><td>${esc(fmtDT(c.at))}${c.test ? ' <span class="small warn">TEST</span>' : ''}</td><td><b>${esc(c.name || '–')}</b></td><td>${esc(c.phone)}</td><td>${esc([c.city, c.state].filter(Boolean).join(', ') || '–')}</td><td>${c.answered ? '<span class="ok">Answered</span>' : c.voicemail ? '<span class="warn">Voicemail</span>' : '<span class="bad">Missed</span>'}</td><td>${c.duration ? dur(c.duration * 1000).replace(/^0m$/, c.duration + 's') : '–'}</td><td>${c.first_call ? 'Yes' : '<span class="muted">Repeat</span>'}</td><td>${esc(channelOf(c.attr))}</td><td>${esc([c.attr.utm_campaign || c.campaign, c.keywords || c.attr.utm_term, c.attr.utm_content].filter(Boolean).join(' · ') || '–')}</td><td>${formPhones.has(digits10(c.phone)) ? '<span class="ok">Yes</span>' : '<span class="muted">No</span>'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No calls yet.</td></tr>'}</tbody></table></div>`;
+  return h;
+}
+
+function mockCalls(leads) {
+  let seed = 23; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const now = Date.now(), out = [];
+  const tagged = leads.filter((l) => l.utm_content).slice(0, 30);
+  for (let i = 0; i < 26; i++) {
+    const l = tagged[Math.floor(rnd() * tagged.length)] || {};
+    const attr = { utm_source: l.utm_source, utm_campaign: l.utm_campaign, utm_content: l.utm_content, [l.utm_source === 'google' ? 'gclid' : 'fbclid']: '1' };
+    const answered = rnd() < 0.72, sameAsLead = rnd() < 0.25;
+    out.push({ id: 'democall' + i, at: now - rnd() * 21 * 864e5, answered, voicemail: !answered && rnd() < 0.6, duration: answered ? Math.round(30 + rnd() * 600) : Math.round(rnd() * 40),
+      first_call: rnd() < 0.82, source: l.utm_source === 'google' ? 'Google Ads' : 'Facebook', campaign: l.utm_campaign || '', keywords: l.utm_source === 'google' ? 'intel stock lawsuit' : '',
+      name: sameAsLead ? `${l.first_name} ${l.last_name}`.toUpperCase() : ['WIRELESS CALLER', 'M CHEN', 'R PATEL', 'D OKAFOR'][i % 4], phone: sameAsLead ? l.phone : `(555) 3${String(10 + i).padStart(2, '0')}-${String(2000 + i)}`,
+      city: ['Austin', 'San Jose', 'Phoenix', 'Boston', 'Chicago'][i % 5], state: ['TX', 'CA', 'AZ', 'MA', 'IL'][i % 5], attr, key: adspend.adKey(attr), test: false });
+  }
+  return out.sort((a, b) => b.at - a.at);
 }
 
 /* ---------------- landing page metrics (/admin/landing) ---------------- */
@@ -559,7 +597,7 @@ function mockData() {
 }
 
 /* ---------------- login ---------------- */
-const VIEW_PATH = { leads: '/admin', pipeline: '/admin/pipeline', analytics: '/admin/analytics', landing: '/admin/landing', export: '/admin/export' };
+const VIEW_PATH = { leads: '/admin', pipeline: '/admin/pipeline', analytics: '/admin/analytics', landing: '/admin/landing', calls: '/admin/calls', export: '/admin/export' };
 function requestedPath(req, view) {
   const q = new URLSearchParams();
   ['demo', 'test'].forEach((k) => { if (req.query && req.query[k]) q.set(k, String(req.query[k])); });
@@ -654,15 +692,20 @@ module.exports = async (req, res) => {
     }
     if (view === 'sync') {
       if (req.method !== 'POST') { res.setHeader('Location', '/admin/analytics'); return res.status(303).end(); }
-      if (!demo) await adspend.sync(90);
+      if (!demo) await Promise.all([adspend.sync(90), callrail.sync(90)]);
       res.setHeader('Location', '/admin/analytics' + (demo ? '?demo=1' : '')); return res.status(303).end();
     }
+    if (view === 'calls') {
+      const [calls, lds, st] = demo ? [mockCalls(mockData().leads), mockData().leads, { ok: true, rows: 0, since: 'demo', until: 'demo' }] : await Promise.all([callrail.load(0).catch(() => []), loadLeads(), callrail.lastStatus()]);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(page('Calls', 'calls', viewCalls(calls, lds, test, st), { test, demo, stamp: `Loaded ${fmtDT(Date.now())}.` }));
+    }
     let leads, P, spend; const X = { demo };
-    if (demo) { ({ leads, P, spend } = mockData()); X.adRows = mockAdRows(leads); X.sessions = mockSessions(); X.status = { at: new Date().toISOString(), since: 'demo', until: 'demo', google: { ok: true, rows: 0, spend: 0 }, meta: { ok: true, rows: 0, spend: 0 } }; }
+    if (demo) { ({ leads, P, spend } = mockData()); X.adRows = mockAdRows(leads); X.sessions = mockSessions(); X.calls = mockCalls(leads); X.callStatus = { ok: true, rows: X.calls.length, since: 'demo', until: 'demo' }; X.status = { at: new Date().toISOString(), since: 'demo', until: 'demo', google: { ok: true, rows: 0, spend: 0 }, meta: { ok: true, rows: 0, spend: 0 } }; }
     else {
       let tokens;
       [leads, P, spend, tokens] = await Promise.all([loadLeads(), loadPipedrive(), loadSpend(), pd.loadTokens().catch(() => null)]);
-      if (view === 'analytics') [X.adRows, X.status, X.sessions] = await Promise.all([adspend.load(SPEND_SINCE).catch(() => []), adspend.lastStatus(), loadSessions(90).catch(() => [])]);
+      if (view === 'analytics') [X.adRows, X.status, X.sessions, X.calls, X.callStatus] = await Promise.all([adspend.load(SPEND_SINCE).catch(() => []), adspend.lastStatus(), loadSessions(90).catch(() => []), callrail.load(0).catch(() => []), callrail.lastStatus()]);
       P.domain = tokens?.api_domain || '';
     }
     const rows = joinRows(leads, P);

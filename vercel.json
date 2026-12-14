@@ -30,6 +30,10 @@
       "destination": "/api/admin?view=sync"
     },
     {
+      "source": "/admin/calls",
+      "destination": "/api/admin?view=calls"
+    },
+    {
       "source": "/admin/export",
       "destination": "/api/admin?view=export"
     }

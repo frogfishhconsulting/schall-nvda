@@ -1,10 +1,12 @@
 // FrogFish internal admin for the Schall, Brown & Schwartz INTC campaign.
 // Routes (via vercel.json rewrites): /admin, /admin/pipeline, /admin/analytics, /admin/export
-// Auth: HTTP Basic against ADMIN_PASSWORD (any username). Set it in Vercel > Settings > Environment Variables.
+// Auth: /admin/login with ADMIN_USER + ADMIN_PASSWORD, signed session cookie (lib/adminAuth.js).
+// Legacy private-link key (?k=) still accepted until the new login is confirmed; remove in a follow-up.
 // Data: our own lead store (Redis, written by /api/lead) joined live with Pipedrive (deals, stages, deal history).
 
 const crypto = require('crypto');
 const pd = require('../lib/pipedrive');
+const auth = require('../lib/adminAuth');
 
 const TZ = 'America/Los_Angeles';
 const NAVY = '#15274e', RED = '#9d2121', GRN = '#0a7d4f', AMB = '#b25e00', MUT = '#8a93a3', INK = '#1f2937';
@@ -33,20 +35,6 @@ async function keyAuthed(req, res) {
   if (!crypto.timingSafeEqual(a, b)) return false;
   if (req.query && req.query.k) res.setHeader('Set-Cookie', `sbs_admin=${encodeURIComponent(stored)}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`);
   return true;
-}
-
-function authed(req) {
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected) return null;
-  const h = req.headers.authorization || '';
-  const [scheme, enc] = h.split(' ');
-  if (scheme !== 'Basic' || !enc) return false;
-  let dec = '';
-  try { dec = Buffer.from(enc, 'base64').toString('utf8'); } catch (e) { return false; }
-  const pass = dec.slice(dec.indexOf(':') + 1);
-  const a = Buffer.from(crypto.createHash('sha256').update(pass).digest('hex'));
-  const b = Buffer.from(crypto.createHash('sha256').update(expected).digest('hex'));
-  return crypto.timingSafeEqual(a, b);
 }
 
 /* ---------------- helpers ---------------- */
@@ -255,7 +243,7 @@ html.demo-blur td,html.demo-blur .kpi .v,html.demo-blur .deal .n,html.demo-blur 
 </style></head><body>
 <header><img src="/assets/sbs-logo-white.png" alt="Schall, Brown &amp; Schwartz"><div class="sub">Intel (INTC) campaign · FrogFish admin</div>
 <nav>${tab('/admin', 'Leads', 'leads')}${tab('/admin/pipeline', 'Pipeline', 'pipeline')}${tab('/admin/analytics', 'Analytics', 'analytics')}</nav>
-<div class="tools"><a href="${qs(opts.test ? '' : 'test=1')}">${opts.test ? 'Hide test leads' : 'Show test leads'}</a><a href="/admin/export${qs(opts.test ? 'test=1' : '')}">Export CSV</a><button onclick="var r=document.documentElement;r.classList.toggle('demo-blur');try{localStorage.setItem('sbs_demo_blur',r.classList.contains('demo-blur')?'1':'0')}catch(e){}">Blur data</button></div></header>
+<div class="tools"><a href="${qs(opts.test ? '' : 'test=1')}">${opts.test ? 'Hide test leads' : 'Show test leads'}</a><a href="/admin/export${qs(opts.test ? 'test=1' : '')}">Export CSV</a><button onclick="var r=document.documentElement;r.classList.toggle('demo-blur');try{localStorage.setItem('sbs_demo_blur',r.classList.contains('demo-blur')?'1':'0')}catch(e){}">Blur data</button><a href="/admin/logout">Sign out</a></div></header>
 <main>${opts.demo ? '<div class="note"><b>Demo data.</b> Made-up investors and Pipedrive activity to show how this view works. <a href="?">Switch to live data</a></div>' : ''}${body}<p class="muted small" style="margin-top:30px">Pipedrive data refreshes every 90 seconds. Times are Pacific. ${esc(opts.stamp || '')}</p></main></body></html>`;
 }
 const tierPill = (t) => (t ? `<span class="pill t${esc(t)}" title="${esc(TIER_LABEL[t] || '')}">${esc(t)}</span>` : '<span class="muted">–</span>');
@@ -431,6 +419,65 @@ function mockData() {
   return { leads: leads.sort((a, b) => new Date(b.received_at) - new Date(a.received_at)), P: { connected: true, deals, stages, users: {}, flows, domain: '' }, spend: { google: 2140, meta: 1385, updated_at: new Date(now - 3 * 36e5).toISOString() } };
 }
 
+/* ---------------- login ---------------- */
+const VIEW_PATH = { leads: '/admin', pipeline: '/admin/pipeline', analytics: '/admin/analytics', export: '/admin/export' };
+function requestedPath(req, view) {
+  const q = new URLSearchParams();
+  ['demo', 'test'].forEach((k) => { if (req.query && req.query[k]) q.set(k, String(req.query[k])); });
+  const s = q.toString();
+  return (VIEW_PATH[view] || '/admin') + (s ? '?' + s : '');
+}
+
+function loginPage({ error, next, notConfigured, user }) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Sign in · SBS INTC Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:${INK};background:#f5f6f9}
+header{background:${NAVY};color:#fff;padding:14px 24px;display:flex;align-items:center;gap:22px}header img{height:30px}header .sub{font-size:12px;color:#b9c4dc;letter-spacing:.06em;text-transform:uppercase}
+main{flex:1;display:flex;align-items:center;justify-content:center;padding:40px 16px}
+.box{background:#fff;border:1px solid #e3e7ef;border-radius:12px;padding:28px 28px 24px;width:100%;max-width:380px}
+h1{font-size:20px;margin:0 0 4px;color:${NAVY}}.muted{color:#5b6472;font-size:13px;margin:0 0 18px}
+label{display:block;font-size:12px;font-weight:700;color:#5b6472;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px}
+input{width:100%;border:1px solid #cfd6e3;border-radius:8px;padding:10px 11px;font:inherit}input:focus{outline:2px solid ${NAVY};outline-offset:-1px;border-color:${NAVY}}
+button{margin-top:20px;width:100%;background:${NAVY};color:#fff;border:0;border-radius:8px;padding:11px 14px;font:inherit;font-weight:700;cursor:pointer}button:hover{background:#1d3566}
+.err{background:#fdecec;border:1px solid #f1c2c2;color:${RED};border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;margin-bottom:6px}
+</style></head><body>
+<header><img src="/assets/sbs-logo-white.png" alt="Schall, Brown &amp; Schwartz"><div class="sub">Intel (INTC) campaign · FrogFish admin</div></header>
+<main><div class="box"><h1>Sign in</h1><p class="muted">Internal dashboard. Authorized users only.</p>
+${error ? `<div class="err" role="alert">${esc(error)}</div>` : ''}
+${notConfigured ? '' : `<form method="post" action="/admin/login" autocomplete="on">
+<input type="hidden" name="next" value="${esc(next)}">
+<label for="u">Username</label><input id="u" name="username" autocomplete="username" required autofocus value="${esc(user || '')}">
+<label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
+<button type="submit">Sign in</button></form>`}
+</div></main></body></html>`;
+}
+
+async function loginRoute(req, res) {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const c = auth.config();
+  if (!c) return res.status(503).send(loginPage({ notConfigured: true, error: 'Admin login is not configured.' }));
+  if (req.method !== 'POST') {
+    if (auth.sessionValid(req)) { res.setHeader('Location', auth.safeNext(req.query && req.query.next)); return res.status(302).end(); }
+    return res.status(200).send(loginPage({ next: auth.safeNext(req.query && req.query.next) }));
+  }
+  let body = req.body || {};
+  if (typeof body === 'string') body = Object.fromEntries(new URLSearchParams(body));
+  const next = auth.safeNext(body.next);
+  const rl = await auth.rateLimited(req);
+  if (rl.blocked) {
+    return res.status(rl.error ? 503 : 429).send(loginPage({ next, user: body.username, error: rl.error ? 'Sign-in is temporarily unavailable. Try again shortly.' : 'Too many failed attempts. Try again in 15 minutes.' }));
+  }
+  if (!auth.checkCredentials(c, String(body.username || ''), String(body.password || ''))) {
+    await auth.recordFail(req);
+    return res.status(401).send(loginPage({ next, user: body.username, error: 'Incorrect username or password.' }));
+  }
+  await auth.clearFails(req);
+  res.setHeader('Set-Cookie', auth.sessionCookie(auth.makeSession(c)));
+  res.setHeader('Location', next);
+  return res.status(303).end();
+}
+
 /* ---------------- handler ---------------- */
 module.exports = async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -444,11 +491,22 @@ module.exports = async (req, res) => {
     if (now !== key) return res.status(403).send('Already claimed.');
     return res.status(200).send(key);
   }
-  let ok = authed(req);
-  if (ok === null) ok = await keyAuthed(req, res);
-  if (!ok) { res.setHeader('WWW-Authenticate', 'Basic realm="SBS INTC Admin", charset="UTF-8"'); return res.status(401).send('Authentication required.'); }
-
   const view = (req.query && req.query.view) || 'leads';
+
+  if (view === 'logout') {
+    res.setHeader('Set-Cookie', auth.clearCookies());
+    res.setHeader('Location', '/admin/login'); return res.status(303).end();
+  }
+  if (view === 'login') return loginRoute(req, res);
+
+  // Every other admin view needs a valid session (or, for now, the legacy ?k= key).
+  const ok = auth.sessionValid(req) || (await keyAuthed(req, res).catch(() => false));
+  if (!ok) {
+    if (view === 'export' || req.method !== 'GET') return res.status(401).send('Authentication required.');
+    res.setHeader('Location', '/admin/login?next=' + encodeURIComponent(requestedPath(req, view)));
+    return res.status(302).end();
+  }
+
   const test = req.query && req.query.test === '1';
   const demo = req.query && req.query.demo === '1';
   try {

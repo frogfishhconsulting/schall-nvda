@@ -607,6 +607,14 @@
         document.getElementById('bookBtn').hidden = true;
         track('priority_call_booked', {lead_tier: lt, event_id: eventId});
         if (window.fbq) fbq('track', 'Schedule', {content_category: 'INTC', lead_tier: lt}, {eventID: eventId + '_schedule'});
+        // Record the booking on the lead for the admin (fire-and-forget; never blocks the page).
+        try {
+          if (/^https:\/\/([a-z0-9-]+\.)?calendly\.com$/.test(e.origin || '')) {
+            var p = e.data.payload || {};
+            var b = JSON.stringify({lead_id: eventId, event_uri: (p.event && p.event.uri) || '', invitee_uri: (p.invitee && p.invitee.uri) || ''});
+            if (!(navigator.sendBeacon && navigator.sendBeacon('/api/booking', new Blob([b], {type: 'text/plain'})))) fetch('/api/booking', {method: 'POST', body: b, keepalive: true}).catch(function(){});
+          }
+        } catch(_){}
       }
     });
   }

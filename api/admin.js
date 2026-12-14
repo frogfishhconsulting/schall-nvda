@@ -9,6 +9,7 @@ const auth = require('../lib/adminAuth');
 const adspend = require('../lib/adspend');
 const callrail = require('../lib/callrail');
 const internal = require('../lib/internal');
+const calendly = require('../lib/calendly');
 
 const TZ = 'America/Los_Angeles';
 const NAVY = '#15274e', RED = '#9d2121', GRN = '#0a7d4f', AMB = '#b25e00', MUT = '#8a93a3', INK = '#1f2937';
@@ -159,7 +160,7 @@ function joinRows(leads, P) {
       tier: l.lead_tier, priority: !!l.priority, value: l.value, basis: l.est_cost_basis_min || 0, amount: l.amount_label,
       windows: (l.purchase_window_labels || []).join(', '), outside: l.also_bought_outside_period,
       consent: !!l.consent?.sms_calls, channel: channelOf(l), utm: { s: l.utm_source, m: l.utm_medium, c: l.utm_campaign, t: l.utm_term, ct: l.utm_content },
-      click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l), adKey: adspend.adKey(l),
+      click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l), adKey: adspend.adKey(l), booking: l.booking || null,
       pdOk: !!l.pd?.ok, pdError: l.pd?.error || null, dealId, deal: d,
       stage: st ? st.name : (d ? String(d.stage_id) : null), stageOrder: st ? (st.pipeline_id === 1 ? st.order : 100 + st.order) : 0,
       stageId: d ? d.stage_id : null, pipelineId: st ? st.pipeline_id : null, owner: d?.owner || '', dealStatus: d?.status || '',
@@ -236,6 +237,14 @@ const tierPill = (t) => (t ? `<span class="pill t${esc(t)}" title="${esc(TIER_LA
 const kpi = (l, v, s) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
 
 /* ---------------- views ---------------- */
+const isBooked = (r) => r.booking && r.booking.status !== 'canceled';
+function bookingCell(r) {
+  const b = r.booking;
+  if (!b) return r.priority ? '<span class="muted">Not yet</span>' : '<span class="muted">–</span>';
+  if (b.status === 'canceled') return '<span class="bad">Canceled</span>';
+  const when = b.start_time ? `for ${esc(fmtDT(b.start_time))}` : `booked ${esc(fmtDT(b.at))}`;
+  return `<span class="ok">✓ Call</span> <span class="small muted">${when}${b.verified ? '' : ' · unverified'}</span>`;
+}
 function viewLeads(rows, P, test) {
   const live = rows.filter((r) => test || !r.test);
   const form = live.filter((r) => r.src === 'form');
@@ -246,9 +255,9 @@ function viewLeads(rows, P, test) {
   const prio = live.filter((r) => r.priority);
   let h = `<h1>Leads</h1><div class="muted">Every intake submission, its score, and what happened to it in Schall's Pipedrive.</div>`;
   if (!P.connected) h += `<div class="note">Pipedrive is not connected, so stage and follow-up columns are empty.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${form.length}`, form.length - synced ? `<span class="bad">${form.length - synced} failed to sync</span>` : 'all synced')}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}</div>`;
-  h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
-  if (!live.length) h += `<tr><td colspan="19" class="muted">No leads yet.</td></tr>`;
+  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${form.length}`, form.length - synced ? `<span class="bad">${form.length - synced} failed to sync</span>` : 'all synced')}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${pct(live.filter((r) => r.priority && isBooked(r)).length, prio.length)} of priority leads` : 'offered to $500K+ leads')}</div>`;
+  h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
+  if (!live.length) h += `<tr><td colspan="20" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
     const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>` : `<span class="warn" title="Created, but not found in Pipedrive now (deleted?)">✓ sent, not found</span>`) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
     const tl = r.timeline.length ? `<details><summary>${r.touches}</summary><ul>${r.timeline.map((t) => `<li>${esc(fmtDT(t.at))} · ${esc(t.who || '?')} · ${esc(t.text)}</li>`).join('')}</ul></details>` : '0';
@@ -256,7 +265,7 @@ function viewLeads(rows, P, test) {
     const respCls = r.firstAt ? (respMs > 864e5 ? 'warn' : 'ok') : (r.priority && respMs > 4 * 36e5 ? 'bad' : 'warn');
     h += `<tr class="${r.test ? 'test' : ''}"><td>${esc(fmtDT(r.created))}${r.test ? ' <span class="small warn">TEST</span>' : ''}</td><td>${tierPill(r.tier)}${r.priority ? ' <span title="Shown the booking link">★</span>' : ''}</td>
 <td><b>${esc(r.name)}</b></td><td>${esc(r.phone || '')}</td><td>${esc(r.email || '')}</td><td>${esc(r.amount || '')}</td><td>${esc(r.windows)}${r.outside ? ' <span class="small muted">(+ outside)</span>' : ''}</td>
-<td>${r.consent == null ? '–' : r.consent ? '<span class="ok">Yes</span>' : '<span class="muted">No</span>'}</td><td>${pdCell}</td><td>${esc(r.stage || '–')}${r.dealStatus && r.dealStatus !== 'open' ? ` <span class="small muted">(${esc(r.dealStatus)})</span>` : ''}</td><td>${esc(r.owner || '–')}</td>
+<td>${r.consent == null ? '–' : r.consent ? '<span class="ok">Yes</span>' : '<span class="muted">No</span>'}</td><td>${bookingCell(r)}</td><td>${pdCell}</td><td>${esc(r.stage || '–')}${r.dealStatus && r.dealStatus !== 'open' ? ` <span class="small muted">(${esc(r.dealStatus)})</span>` : ''}</td><td>${esc(r.owner || '–')}</td>
 <td>${r.firstAt ? `${esc(fmtDT(r.firstAt))}<div class="small muted">${esc(r.firstBy || '')} · ${esc(r.firstKind || '')}</div>` : '<span class="muted">Not yet</span>'}</td><td class="${respCls}">${r.firstAt ? dur(respMs) : 'waiting ' + dur(respMs)}</td>
 <td>${tl}</td><td>${esc(r.acts || '–')}</td><td>${esc(r.channel)}</td><td>${esc(r.utm.c || '–')}</td><td>${esc(r.utm.ct || r.utm.t || '–')}</td><td class="small">${esc(r.click || '–')}</td></tr>`;
   }
@@ -282,7 +291,7 @@ function viewPipeline(rows, P, test) {
       const ds = days(r.stageSince);
       const cls = (r.priority && !r.firstAt) || (ds != null && ds >= 7) ? 'stale' : ds != null && ds >= 3 ? 'watch' : '';
       h += `<div class="deal ${cls}"><div class="n">${tierPill(r.tier)} ${esc(r.name)}</div><div class="m">${esc(r.amount || '')} · ${esc(r.channel)}</div>
-<div class="m">${ds != null ? ds + 'd in stage' : ''} · ${r.firstAt ? 'last touch ' + esc(fmtDT(r.lastAt)) : '<span class="bad">no touch yet</span>'}</div><div class="m">${esc(r.owner || '')}${r.calls ? ` · ${r.calls} call${r.calls > 1 ? 's' : ''}` : ''}</div></div>`;
+<div class="m">${ds != null ? ds + 'd in stage' : ''} · ${r.firstAt ? 'last touch ' + esc(fmtDT(r.lastAt)) : '<span class="bad">no touch yet</span>'}</div><div class="m">${esc(r.owner || '')}${r.calls ? ` · ${r.calls} call${r.calls > 1 ? 's' : ''}` : ''}${isBooked(r) ? ' · <span class="ok">Calendly booked</span>' : ''}</div></div>`;
     }
     h += `</div>`;
   }
@@ -299,10 +308,10 @@ function viewAnalytics(rows, P, spend, test, X = {}) {
   const prio = live.filter((r) => r.priority);
   const acted = live.filter((r) => r.firstAt);
   let h = `<h1>Analytics</h1><div class="muted">Lead flow, quality and how far leads get in Schall's pipeline, by channel.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), synced ? 'Google Ads + Meta, synced hourly' : spend.updated_at ? 'manual, updated ' + esc(fmtDT(spend.updated_at)) : 'not connected yet')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}${kpi('Calls', calls.length, `${calls.filter((c) => c.first_call).length} first-time · ${pct(calls.filter((c) => c.answered).length, calls.length)} answered`)}${kpi('Cost per lead or call', totalSpend && (live.length + calls.filter((c) => c.first_call).length) ? money(totalSpend / (live.length + calls.filter((c) => c.first_call).length)) : '–', 'form leads + first-time callers')}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), synced ? 'Google Ads + Meta, synced hourly' : spend.updated_at ? 'manual, updated ' + esc(fmtDT(spend.updated_at)) : 'not connected yet')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, `${pct(live.filter((r) => r.priority && isBooked(r)).length, prio.length)} of priority leads`)}${kpi('Calls', calls.length, `${calls.filter((c) => c.first_call).length} first-time · ${pct(calls.filter((c) => c.answered).length, calls.length)} answered`)}${kpi('Cost per lead or call', totalSpend && (live.length + calls.filter((c) => c.first_call).length) ? money(totalSpend / (live.length + calls.filter((c) => c.first_call).length)) : '–', 'form leads + first-time callers')}</div>`;
 
   // By channel
-  const chans = [...new Set(live.map((r) => r.channel).concat(calls.map((c) => channelOf(c.attr))))].sort();
+  const chans = [...new Set(live.map((r) => r.channel).concat(calls.map((c) => channelOf(c.attr))).concat(spendBy.google ? ['Google'] : [], spendBy.meta ? ['Meta'] : []))].sort();
   h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Leads</th><th>Calls</th><th>Priority</th><th>Priority %</th><th>Spend</th><th>CPL</th><th>Cost / priority</th><th>Contacted</th><th>Median response</th>${MILESTONES.map((m) => `<th>${esc(m.label)}</th>`).join('')}</tr></thead><tbody>`;
   for (const c of chans) {
     const g = live.filter((r) => r.channel === c), gp = g.filter((r) => r.priority), sp = spendBy[c.toLowerCase()] || 0;
@@ -334,7 +343,7 @@ function viewAnalytics(rows, P, spend, test, X = {}) {
   h += `<h2>Speed to lead (firm follow-up)</h2><div class="card"><table><thead><tr><th>Owner</th><th>Leads</th><th>Touched</th><th>Median first response</th><th>Within 1 hour</th><th>Within 24 hours</th><th>Calls logged</th></tr></thead><tbody>${owners.map((o) => { const g = live.filter((r) => r.owner === o), t = g.filter((r) => r.firstAt); return `<tr><td><b>${esc(o)}</b></td><td>${g.length}</td><td>${t.length}</td><td>${dur(median(t.map((r) => r.firstAt - r.created)))}</td><td>${t.filter((r) => r.firstAt - r.created <= 36e5).length}</td><td>${t.filter((r) => r.firstAt - r.created <= 864e5).length}</td><td>${g.reduce((a, r) => a + r.calls, 0)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No Pipedrive owners yet.</td></tr>'}</tbody></table></div>`;
 
   const st = X.status, line = (n, label) => { const v = st && st[n]; return `<div><b>${label}:</b> ${!v ? '<span class="muted">never synced</span>' : v.ok ? `<span class="ok">OK</span> · ${v.rows} rows · ${money(v.spend)} in ${esc(st.since)} to ${esc(st.until)}` : `<span class="${v.note ? 'warn' : 'bad'}">${esc(v.note || v.error)}</span>`}</div>`; };
-  h += `<h2>Ad spend sync</h2><div class="card" style="padding:16px"><div class="small">${line('google', 'Google Ads')}${line('meta', 'Meta')}<div><b>CallRail:</b> ${!X.callStatus ? '<span class="muted">never synced</span>' : X.callStatus.ok ? `<span class="ok">OK</span> · ${X.callStatus.rows} calls in ${esc(X.callStatus.since)} to ${esc(X.callStatus.until)}` : `<span class="${X.callStatus.note ? 'warn' : 'bad'}">${esc(X.callStatus.note || X.callStatus.error)}</span>`}</div><div class="muted" style="margin-top:4px">${st ? 'Last sync ' + esc(fmtDT(st.at)) + '. ' : ''}Runs every hour (last 3 days). "Sync now" re-pulls the last 90 days.</div></div>
+  h += `<h2>Ad spend sync</h2><div class="card" style="padding:16px"><div class="small">${line('google', 'Google Ads')}${line('meta', 'Meta')}<div><b>Calendly:</b> ${!X.calStatus ? '<span class="muted">not checked (bookings still show, unverified)</span>' : X.calStatus.ok ? `<span class="ok">OK</span> · ${X.calStatus.checked} bookings checked` : `<span class="${X.calStatus.note ? 'muted' : 'bad'}">${esc(X.calStatus.note === 'not configured' ? 'no token, bookings show as reported by the page (unverified)' : X.calStatus.error)}</span>`}</div><div><b>CallRail:</b> ${!X.callStatus ? '<span class="muted">never synced</span>' : X.callStatus.ok ? `<span class="ok">OK</span> · ${X.callStatus.rows} calls in ${esc(X.callStatus.since)} to ${esc(X.callStatus.until)}` : `<span class="${X.callStatus.note ? 'warn' : 'bad'}">${esc(X.callStatus.note || X.callStatus.error)}</span>`}</div><div class="muted" style="margin-top:4px">${st ? 'Last sync ' + esc(fmtDT(st.at)) + '. ' : ''}Runs every hour (last 3 days). "Sync now" re-pulls the last 90 days.</div></div>
 <form method="post" action="/admin/sync${X.demo ? '?demo=1' : ''}" style="margin-top:12px"><button type="submit" style="background:${NAVY};color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer">Sync now</button></form>
 ${synced ? '' : `<div style="margin-top:16px"><div class="small muted" style="margin-bottom:6px">Until the sync is connected, cost figures use these manual totals:</div><form class="spend" method="post" action="/admin/analytics"><label>Google Ads ($)<input name="google" inputmode="decimal" value="${esc(spend.google || '')}"></label><label>Meta ($)<input name="meta" inputmode="decimal" value="${esc(spend.meta || '')}"></label><button type="submit">Save spend</button></form></div>`}</div>`;
   return h;
@@ -359,10 +368,10 @@ function adTable(live, adRows, sessions, test, calls = []) {
   const T = { spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [], calls: [] };
   list.forEach((o) => { T.spend += o.spend; T.impr += o.impr; T.clicks += o.clicks; T.visits += o.visits; T.starts += o.starts; T.leads.push(...o.leads); T.calls.push(...o.calls); });
   const cell = (o) => { const L = o.leads, pr = L.filter((r) => r.priority).length;
-    return `<td>${o.spend ? money(o.spend) : '–'}</td><td>${o.impr ? o.impr.toLocaleString('en-US') : '–'}</td><td>${o.clicks || '–'}</td><td>${o.impr ? pct(o.clicks, o.impr) : '–'}</td><td>${o.clicks && o.spend ? '$' + (o.spend / o.clicks).toFixed(2) : '–'}</td><td>${o.visits || '–'}</td><td>${o.starts || '–'}</td><td><b>${L.length}</b></td><td>${o.calls.length ? `${o.calls.length}<div class="small muted">${o.calls.filter((c) => c.first_call).length} new</div>` : '–'}</td><td>${pr}</td><td>${o.spend && L.length ? money(o.spend / L.length) : '–'}</td><td>${o.spend && pr ? money(o.spend / pr) : '–'}</td><td>${L.filter((r) => r.firstAt).length}</td><td>${L.filter((r) => reached(r, MILESTONES[1])).length}</td><td>${L.filter((r) => reached(r, MILESTONES[3])).length}</td>`; };
+    return `<td>${o.spend ? money(o.spend) : '–'}</td><td>${o.impr ? o.impr.toLocaleString('en-US') : '–'}</td><td>${o.clicks || '–'}</td><td>${o.impr ? pct(o.clicks, o.impr) : '–'}</td><td>${o.clicks && o.spend ? '$' + (o.spend / o.clicks).toFixed(2) : '–'}</td><td>${o.visits || '–'}</td><td>${o.starts || '–'}</td><td><b>${L.length}</b></td><td>${o.calls.length ? `${o.calls.length}<div class="small muted">${o.calls.filter((c) => c.first_call).length} new</div>` : '–'}</td><td>${pr}</td><td>${L.filter(isBooked).length || '–'}</td><td>${o.spend && L.length ? money(o.spend / L.length) : '–'}</td><td>${o.spend && pr ? money(o.spend / pr) : '–'}</td><td>${L.filter((r) => r.firstAt).length}</td><td>${L.filter((r) => reached(r, MILESTONES[1])).length}</td><td>${L.filter((r) => reached(r, MILESTONES[3])).length}</td>`; };
   return `<h2>By campaign and ad: spend to signed case</h2><div class="muted small" style="margin:-4px 0 8px">Spend, impressions and clicks from the ad platforms. Visits and form starts from this page's tracking. Leads, contact and retainers from the lead store and Pipedrive. Calls from CallRail, matched by the caller's landing page tags.</div>
-<div class="card"><table><thead><tr><th>Ad (campaign · ad group or ad)</th><th>Spend</th><th>Impr.</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>Visits</th><th>Form starts</th><th>Leads</th><th>Calls</th><th>Priority</th><th>Cost / lead</th><th>Cost / priority</th><th>Contacted</th><th>Retainer signed</th><th>All docs signed</th></tr></thead><tbody>
-${list.map((o) => `<tr><td style="white-space:normal;min-width:260px">${label(o)}</td>${cell(o)}</tr>`).join('') || '<tr><td colspan="16" class="muted">No spend, leads or calls yet.</td></tr>'}
+<div class="card"><table><thead><tr><th>Ad (campaign · ad group or ad)</th><th>Spend</th><th>Impr.</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>Visits</th><th>Form starts</th><th>Leads</th><th>Calls</th><th>Priority</th><th>Booked</th><th>Cost / lead</th><th>Cost / priority</th><th>Contacted</th><th>Retainer signed</th><th>All docs signed</th></tr></thead><tbody>
+${list.map((o) => `<tr><td style="white-space:normal;min-width:260px">${label(o)}</td>${cell(o)}</tr>`).join('') || '<tr><td colspan="17" class="muted">No spend, leads or calls yet.</td></tr>'}
 ${list.length ? `<tr><td><b>Total</b></td>${cell(T)}</tr>` : ''}</tbody></table></div>`;
 }
 
@@ -574,7 +583,8 @@ function mockData() {
       purchase_window_labels: [pick(WIN)].concat(rnd() < 0.3 ? [pick(WIN)] : []).filter((v, j, a) => a.indexOf(v) === j), also_bought_outside_period: rnd() < 0.2,
       consent: { sms_calls: rnd() < 0.86 }, utm_source: ch, utm_medium: ch === 'google' ? 'cpc' : 'paid_social', utm_campaign: ch === 'google' ? 'intc_class_action' : 'intc_lead_plaintiff',
       utm_content: pick(ADS[ch]), gclid: ch === 'google' ? 'demo' : undefined, fbclid: ch === 'meta' ? 'demo' : undefined,
-      received_at: new Date(created).toISOString(), pd: { ok: !syncFail, deal_id: dealId, error: syncFail ? 'pipedrive POST /api/v2/deals 429: rate limited' : null } });
+      received_at: new Date(created).toISOString(), pd: { ok: !syncFail, deal_id: dealId, error: syncFail ? 'pipedrive POST /api/v2/deals 429: rate limited' : null },
+      booking: prio && rnd() < 0.45 ? { at: new Date(created + 6e5).toISOString(), start_time: new Date(created + (1 + rnd() * 3) * 864e5).toISOString(), status: rnd() < 0.1 ? 'canceled' : 'booked', verified: true } : undefined });
     if (!dealId) continue;
     // How far it got, weighted by tier and age.
     const days = ago / 864e5;
@@ -702,7 +712,7 @@ module.exports = async (req, res) => {
     }
     if (view === 'sync') {
       if (req.method !== 'POST') { res.setHeader('Location', '/admin/analytics'); return res.status(303).end(); }
-      if (!demo) await Promise.all([adspend.sync(90), callrail.sync(90)]);
+      if (!demo) await Promise.all([adspend.sync(90), callrail.sync(90), calendly.refresh()]);
       res.setHeader('Location', '/admin/analytics' + (demo ? '?demo=1' : '')); return res.status(303).end();
     }
     if (view === 'marktest') {
@@ -727,6 +737,7 @@ module.exports = async (req, res) => {
       let tokens;
       [leads, P, spend, tokens] = await Promise.all([loadLeads(), loadPipedrive(), loadSpend(), pd.loadTokens().catch(() => null)]);
       if (view === 'analytics') [X.adRows, X.status, X.sessions, X.calls, X.callStatus] = await Promise.all([adspend.load(SPEND_SINCE).catch(() => []), adspend.lastStatus(), loadSessions(90).catch(() => []), callrail.load(0).catch(() => []), callrail.lastStatus()]);
+      if (view === 'analytics') X.calStatus = await calendly.lastStatus();
       P.domain = tokens?.api_domain || '';
     }
     const rows = joinRows(leads, P);

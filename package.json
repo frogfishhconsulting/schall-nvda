@@ -1,0 +1,7 @@
+{
+  "name": "schall-intc",
+  "private": true,
+  "dependencies": {
+    "@vercel/schedules": "0.0.4"
+  }
+}

@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const pd = require('../lib/pipedrive');
 const auth = require('../lib/adminAuth');
+const adspend = require('../lib/adspend');
 
 const TZ = 'America/Los_Angeles';
 const NAVY = '#15274e', RED = '#9d2121', GRN = '#0a7d4f', AMB = '#b25e00', MUT = '#8a93a3', INK = '#1f2937';
@@ -156,7 +157,7 @@ function joinRows(leads, P) {
       tier: l.lead_tier, priority: !!l.priority, value: l.value, basis: l.est_cost_basis_min || 0, amount: l.amount_label,
       windows: (l.purchase_window_labels || []).join(', '), outside: l.also_bought_outside_period,
       consent: !!l.consent?.sms_calls, channel: channelOf(l), utm: { s: l.utm_source, m: l.utm_medium, c: l.utm_campaign, t: l.utm_term, ct: l.utm_content },
-      click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l),
+      click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l), adKey: adspend.adKey(l),
       pdOk: !!l.pd?.ok, pdError: l.pd?.error || null, dealId, deal: d,
       stage: st ? st.name : (d ? String(d.stage_id) : null), stageOrder: st ? (st.pipeline_id === 1 ? st.order : 100 + st.order) : 0,
       stageId: d ? d.stage_id : null, pipelineId: st ? st.pipeline_id : null, owner: d?.owner || '', dealStatus: d?.status || '',
@@ -286,19 +287,22 @@ function viewPipeline(rows, P, test) {
   return h + '</div>';
 }
 
-function viewAnalytics(rows, P, spend, test) {
+function viewAnalytics(rows, P, spend, test, X = {}) {
   const live = rows.filter((r) => test || !r.test);
-  const totalSpend = (Number(spend.google) || 0) + (Number(spend.meta) || 0);
+  const adRows = X.adRows || [], synced = adRows.length > 0;
+  const spendBy = synced ? { google: adRows.filter((x) => x.p === 'google').reduce((a, x) => a + x.spend, 0), meta: adRows.filter((x) => x.p === 'meta').reduce((a, x) => a + x.spend, 0) }
+    : { google: Number(spend.google) || 0, meta: Number(spend.meta) || 0 };
+  const totalSpend = spendBy.google + spendBy.meta;
   const prio = live.filter((r) => r.priority);
   const acted = live.filter((r) => r.firstAt);
   let h = `<h1>Analytics</h1><div class="muted">Lead flow, quality and how far leads get in Schall's pipeline, by channel.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), spend.updated_at ? 'updated ' + esc(fmtDT(spend.updated_at)) : 'enter below')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length)}${kpi('Priority leads', prio.length, pct(prio.length, live.length))}${kpi('Est. class-period cost basis', (() => { const v = live.reduce((a, r) => a + (r.basis || 0), 0); return v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : money(v); })(), 'sum of the low end of each lead\'s range')}${kpi('Spend to date', money(totalSpend), synced ? 'Google Ads + Meta, synced hourly' : spend.updated_at ? 'manual, updated ' + esc(fmtDT(spend.updated_at)) : 'not connected yet')}${kpi('Cost per lead', live.length && totalSpend ? money(totalSpend / live.length) : '–')}${kpi('Cost per priority lead', prio.length && totalSpend ? money(totalSpend / prio.length) : '–')}${kpi('Contacted', pct(acted.length, live.length), `${acted.length} of ${live.length}`)}${kpi('Retainer signed', live.filter((r) => reached(r, MILESTONES[1])).length)}</div>`;
 
   // By channel
   const chans = [...new Set(live.map((r) => r.channel))].sort();
   h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Leads</th><th>Priority</th><th>Priority %</th><th>Spend</th><th>CPL</th><th>Cost / priority</th><th>Contacted</th><th>Median response</th>${MILESTONES.map((m) => `<th>${esc(m.label)}</th>`).join('')}</tr></thead><tbody>`;
   for (const c of chans) {
-    const g = live.filter((r) => r.channel === c), gp = g.filter((r) => r.priority), sp = Number(spend[c.toLowerCase()]) || 0;
+    const g = live.filter((r) => r.channel === c), gp = g.filter((r) => r.priority), sp = spendBy[c.toLowerCase()] || 0;
     h += `<tr><td><b>${esc(c)}</b></td><td>${g.length}</td><td>${gp.length}</td><td>${pct(gp.length, g.length)}</td><td>${sp ? money(sp) : '–'}</td><td>${sp && g.length ? money(sp / g.length) : '–'}</td><td>${sp && gp.length ? money(sp / gp.length) : '–'}</td><td>${pct(g.filter((r) => r.firstAt).length, g.length)}</td><td>${dur(median(g.filter((r) => r.firstAt).map((r) => r.firstAt - r.created)))}</td>${MILESTONES.map((m) => `<td>${g.filter((r) => reached(r, m)).length}</td>`).join('')}</tr>`;
   }
   if (!chans.length) h += `<tr><td colspan="13" class="muted">No leads yet.</td></tr>`;
@@ -319,18 +323,66 @@ function viewAnalytics(rows, P, spend, test) {
   const maxD = Math.max(1, ...dayKeys.map((d) => byDay[d].all));
   h += `<h2>Leads per day</h2><div class="card" style="padding:16px"><div style="display:flex;align-items:flex-end;gap:6px;height:160px">${dayKeys.map((d) => `<div title="${d}: ${byDay[d].all} leads, ${byDay[d].prio} priority" style="flex:1;max-width:40px;display:flex;flex-direction:column;justify-content:flex-end;height:100%"><div style="background:${GRN};height:${(byDay[d].prio / maxD) * 100}%"></div><div style="background:${NAVY};height:${((byDay[d].all - byDay[d].prio) / maxD) * 100}%;border-radius:4px 4px 0 0"></div></div>`).join('') || '<span class="muted">No leads yet.</span>'}</div><div class="small muted" style="margin-top:6px">${dayKeys[0] || ''} to ${dayKeys[dayKeys.length - 1] || ''} · green = priority</div></div>`;
 
-  // By ad / campaign
-  const adKey = (r) => `${r.channel} · ${r.utm.c || '(no campaign)'} · ${r.utm.ct || r.utm.t || '(no ad tag)'}`;
-  const ads = {};
-  live.forEach((r) => { const k = adKey(r); ads[k] = ads[k] || []; ads[k].push(r); });
-  h += `<h2>By campaign and ad</h2><div class="card"><table><thead><tr><th>Channel · campaign · ad</th><th>Leads</th><th>Priority</th><th>Contacted</th><th>Retainer signed</th></tr></thead><tbody>${Object.entries(ads).sort((a, b) => b[1].length - a[1].length).map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.length}</td><td>${g.filter((r) => r.priority).length}</td><td>${g.filter((r) => r.firstAt).length}</td><td>${g.filter((r) => reached(r, MILESTONES[1])).length}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No leads yet.</td></tr>'}</tbody></table></div>`;
+  h += adTable(live, adRows, X.sessions || [], test);
+  h += spendByDay(live, adRows);
 
   // Speed to lead by owner
   const owners = [...new Set(live.filter((r) => r.owner).map((r) => r.owner))];
   h += `<h2>Speed to lead (firm follow-up)</h2><div class="card"><table><thead><tr><th>Owner</th><th>Leads</th><th>Touched</th><th>Median first response</th><th>Within 1 hour</th><th>Within 24 hours</th><th>Calls logged</th></tr></thead><tbody>${owners.map((o) => { const g = live.filter((r) => r.owner === o), t = g.filter((r) => r.firstAt); return `<tr><td><b>${esc(o)}</b></td><td>${g.length}</td><td>${t.length}</td><td>${dur(median(t.map((r) => r.firstAt - r.created)))}</td><td>${t.filter((r) => r.firstAt - r.created <= 36e5).length}</td><td>${t.filter((r) => r.firstAt - r.created <= 864e5).length}</td><td>${g.reduce((a, r) => a + r.calls, 0)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No Pipedrive owners yet.</td></tr>'}</tbody></table></div>`;
 
-  h += `<h2>Spend to date</h2><div class="card" style="padding:16px"><form class="spend" method="post" action="/admin/analytics"><label>Google Ads ($)<input name="google" inputmode="decimal" value="${esc(spend.google || '')}"></label><label>Meta ($)<input name="meta" inputmode="decimal" value="${esc(spend.meta || '')}"></label><button type="submit">Save spend</button><span class="small muted">Total spend since launch. Used for cost per lead above.</span></form></div>`;
+  const st = X.status, line = (n, label) => { const v = st && st[n]; return `<div><b>${label}:</b> ${!v ? '<span class="muted">never synced</span>' : v.ok ? `<span class="ok">OK</span> · ${v.rows} rows · ${money(v.spend)} in ${esc(st.since)} to ${esc(st.until)}` : `<span class="${v.note ? 'warn' : 'bad'}">${esc(v.note || v.error)}</span>`}</div>`; };
+  h += `<h2>Ad spend sync</h2><div class="card" style="padding:16px"><div class="small">${line('google', 'Google Ads')}${line('meta', 'Meta')}<div class="muted" style="margin-top:4px">${st ? 'Last sync ' + esc(fmtDT(st.at)) + '. ' : ''}Runs every hour (last 3 days). "Sync now" re-pulls the last 90 days.</div></div>
+<form method="post" action="/admin/sync${X.demo ? '?demo=1' : ''}" style="margin-top:12px"><button type="submit" style="background:${NAVY};color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer">Sync now</button></form>
+${synced ? '' : `<div style="margin-top:16px"><div class="small muted" style="margin-bottom:6px">Until the sync is connected, cost figures use these manual totals:</div><form class="spend" method="post" action="/admin/analytics"><label>Google Ads ($)<input name="google" inputmode="decimal" value="${esc(spend.google || '')}"></label><label>Meta ($)<input name="meta" inputmode="decimal" value="${esc(spend.meta || '')}"></label><button type="submit">Save spend</button></form></div>`}</div>`;
   return h;
+}
+
+
+/* ---------------- spend joined to ads, visits, leads, pipeline ---------------- */
+const SPEND_SINCE = '2026-11-01';
+function adTable(live, adRows, sessions, test) {
+  const G = {};
+  const g = (k) => (G[k] = G[k] || { k, p: '', camps: new Set(), grps: new Set(), ads: new Set(), spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [] });
+  adRows.forEach((x) => { const o = g(x.key); o.p = x.p; o.camps.add(x.camp); if (x.grp) o.grps.add(x.grp); if (x.ad) o.ads.add(x.ad); o.spend += x.spend; o.impr += x.impr; o.clicks += x.link_clicks || x.clicks; });
+  sessions.filter((v) => test || !v.test).forEach((v) => { const k = adspend.adKey(v.attr); if (!k) return; const o = g(k); o.visits++; if (v.started) o.starts++; });
+  live.forEach((r) => { const k = r.adKey || 'none:' + r.channel + ' · ' + (r.utm.c || '(no campaign)') + ' · ' + (r.utm.ct || r.utm.t || '(no ad tag)'); g(k).leads.push(r); });
+  const label = (o) => {
+    if (o.camps.size) return `<b>${o.p === 'google' ? 'Google' : 'Meta'}</b> · ${esc([...o.camps].join(', '))}<div class="small muted">${esc(o.p === 'google' ? [...o.grps].join(', ') : `${o.k.slice(2)} · ${[...o.ads].slice(0, 3).join(', ')}${o.ads.size > 3 ? ' +' + (o.ads.size - 3) : ''}`)}</div>`;
+    if (o.k.startsWith('none:')) return `${esc(o.k.slice(5))}<div class="small muted">no ad tag to match</div>`;
+    return `${esc(o.k)}<div class="small muted">no spend synced for this ad</div>`;
+  };
+  const list = Object.values(G).filter((o) => o.spend || o.leads.length || o.visits).sort((a, b) => b.spend - a.spend || b.leads.length - a.leads.length);
+  const T = { spend: 0, impr: 0, clicks: 0, visits: 0, starts: 0, leads: [] };
+  list.forEach((o) => { T.spend += o.spend; T.impr += o.impr; T.clicks += o.clicks; T.visits += o.visits; T.starts += o.starts; T.leads.push(...o.leads); });
+  const cell = (o) => { const L = o.leads, pr = L.filter((r) => r.priority).length;
+    return `<td>${o.spend ? money(o.spend) : '–'}</td><td>${o.impr ? o.impr.toLocaleString('en-US') : '–'}</td><td>${o.clicks || '–'}</td><td>${o.impr ? pct(o.clicks, o.impr) : '–'}</td><td>${o.clicks && o.spend ? '$' + (o.spend / o.clicks).toFixed(2) : '–'}</td><td>${o.visits || '–'}</td><td>${o.starts || '–'}</td><td><b>${L.length}</b></td><td>${pr}</td><td>${o.spend && L.length ? money(o.spend / L.length) : '–'}</td><td>${o.spend && pr ? money(o.spend / pr) : '–'}</td><td>${L.filter((r) => r.firstAt).length}</td><td>${L.filter((r) => reached(r, MILESTONES[1])).length}</td><td>${L.filter((r) => reached(r, MILESTONES[3])).length}</td>`; };
+  return `<h2>By campaign and ad: spend to signed case</h2><div class="muted small" style="margin:-4px 0 8px">Spend, impressions and clicks from the ad platforms. Visits and form starts from this page's tracking. Leads, contact and retainers from the lead store and Pipedrive.</div>
+<div class="card"><table><thead><tr><th>Ad (campaign · ad group or ad)</th><th>Spend</th><th>Impr.</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>Visits</th><th>Form starts</th><th>Leads</th><th>Priority</th><th>Cost / lead</th><th>Cost / priority</th><th>Contacted</th><th>Retainer signed</th><th>All docs signed</th></tr></thead><tbody>
+${list.map((o) => `<tr><td style="white-space:normal;min-width:260px">${label(o)}</td>${cell(o)}</tr>`).join('') || '<tr><td colspan="15" class="muted">No spend or leads yet.</td></tr>'}
+${list.length ? `<tr><td><b>Total</b></td>${cell(T)}</tr>` : ''}</tbody></table></div>`;
+}
+
+function spendByDay(live, adRows) {
+  if (!adRows.length) return '';
+  const D = {};
+  const d = (k) => (D[k] = D[k] || { g: 0, m: 0, clicks: 0, leads: 0, prio: 0 });
+  adRows.forEach((x) => { const o = d(x.date); o[x.p === 'google' ? 'g' : 'm'] += x.spend; o.clicks += x.link_clicks || x.clicks; });
+  live.forEach((r) => { const o = d(fmtDay(r.created)); o.leads++; if (r.priority) o.prio++; });
+  const keys = Object.keys(D).sort().reverse().slice(0, 45);
+  return `<h2>Spend and leads by day</h2><div class="card"><table><thead><tr><th>Day</th><th>Google</th><th>Meta</th><th>Total spend</th><th>Clicks</th><th>Leads</th><th>Priority</th><th>Cost / lead</th></tr></thead><tbody>${keys.map((k) => { const o = D[k], t = o.g + o.m; return `<tr><td>${k}</td><td>${o.g ? money(o.g) : '–'}</td><td>${o.m ? money(o.m) : '–'}</td><td><b>${t ? money(t) : '–'}</b></td><td>${o.clicks || '–'}</td><td>${o.leads}</td><td>${o.prio}</td><td>${t && o.leads ? money(t / o.leads) : '–'}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+
+function mockAdRows(leads) {
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const keys = {};
+  leads.forEach((l) => { const k = adspend.adKey(l); if (k) keys[k] = { p: k.startsWith('g:') ? 'google' : 'meta', content: l.utm_content, camp: l.utm_source === 'google' ? 'Search · INTC Class Action' : 'Meta · INTC Lead Plaintiff · Website Leads' }; });
+  const rows = [], now = Date.now();
+  for (let i = 0; i < 21; i++) {
+    const date = new Date(now - i * 864e5).toISOString().slice(0, 10);
+    Object.entries(keys).forEach(([key, v]) => { const impr = Math.round((v.p === 'google' ? 120 : 900) * (0.4 + rnd())), clicks = Math.round(impr * (v.p === 'google' ? 0.07 : 0.012) * (0.5 + rnd()));
+      rows.push({ p: v.p, date, camp: v.camp, grp: v.p === 'google' ? v.content : 'US · Broad · Website Lead (Pixel)', ad: v.p === 'meta' ? v.content.replace('_', ' ') : '', key, spend: Math.round(clicks * (v.p === 'google' ? 6.5 : 2.8) * 100) / 100, impr, clicks, link_clicks: clicks }); });
+  }
+  return rows;
 }
 
 /* ---------------- landing page metrics (/admin/landing) ---------------- */
@@ -356,7 +408,7 @@ const digits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 function secs(ms) { if (ms == null || !isFinite(ms)) return '–'; const s = Math.round(ms / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; }
 
-function viewLanding(all, leads, test, days, demo) {
+function viewLanding(all, leads, test, days, demo, adRows = []) {
   const now = Date.now();
   const S = all.filter((s) => (test || !s.test) && s.first_at >= now - days * 864e5);
   const timed = S.map((s) => s.time_ms).filter((t) => t > 0);
@@ -385,7 +437,7 @@ function viewLanding(all, leads, test, days, demo) {
   // By channel
   const ch = {};
   S.forEach((s) => { const k = channelOf(s.attr || {}); (ch[k] = ch[k] || []).push(s); });
-  h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Visits</th><th>Avg time</th><th>Median time</th><th>Started form</th><th>Finished step 1</th><th>Started contact</th><th>Submitted</th><th>Visit to lead</th></tr></thead><tbody>${Object.entries(ch).sort((a, b) => b[1].length - a[1].length).map(([k, g]) => { const t = g.map((s) => s.time_ms).filter((x) => x > 0); return `<tr><td><b>${esc(k)}</b></td><td>${g.length}</td><td>${secs(mean(t))}</td><td>${secs(median(t))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.step2).length, g.length)}</td><td>${pct(g.filter((s) => s.typed).length, g.length)}</td><td>${g.filter((s) => s.submitted).length}</td><td>${pct(g.filter((s) => s.submitted).length, g.length)}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No visits yet.</td></tr>'}</tbody></table></div>`;
+  h += `<h2>By channel</h2><div class="card"><table><thead><tr><th>Channel</th><th>Spend</th><th>Visits</th><th>Cost / visit</th><th>Avg time</th><th>Median time</th><th>Started form</th><th>Finished step 1</th><th>Started contact</th><th>Submitted</th><th>Visit to lead</th><th>Cost / lead</th></tr></thead><tbody>${Object.entries(ch).sort((a, b) => b[1].length - a[1].length).map(([k, g]) => { const t = g.map((s) => s.time_ms).filter((x) => x > 0); const sp = adRows.filter((x) => x.date >= fmtDay(now - days * 864e5) && x.p === k.toLowerCase()).reduce((a, x) => a + x.spend, 0), sub = g.filter((s) => s.submitted).length; return `<tr><td><b>${esc(k)}</b></td><td>${sp ? money(sp) : '–'}</td><td>${g.length}</td><td>${sp ? '$' + (sp / g.length).toFixed(2) : '–'}</td><td>${secs(mean(t))}</td><td>${secs(median(t))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.step2).length, g.length)}</td><td>${pct(g.filter((s) => s.typed).length, g.length)}</td><td>${sub}</td><td>${pct(sub, g.length)}</td><td>${sp && sub ? money(sp / sub) : '–'}</td></tr>`; }).join('') || '<tr><td colspan="12" class="muted">No visits yet.</td></tr>'}</tbody></table></div>`;
 
   // By campaign / ad
   const ad = {};
@@ -596,15 +648,21 @@ module.exports = async (req, res) => {
     }
     if (view === 'landing') {
       const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-      const [sessions, lds] = demo ? [mockSessions(), mockData().leads] : await Promise.all([loadSessions(days), loadLeads()]);
+      const [sessions, lds, adRows] = demo ? [mockSessions(), mockData().leads, mockAdRows(mockData().leads)] : await Promise.all([loadSessions(days), loadLeads(), adspend.load(SPEND_SINCE).catch(() => [])]);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.status(200).send(page('Landing page', 'landing', viewLanding(sessions, lds, test, days, demo), { test, demo, stamp: `Loaded ${fmtDT(Date.now())}.` }));
+      return res.status(200).send(page('Landing page', 'landing', viewLanding(sessions, lds, test, days, demo, adRows), { test, demo, stamp: `Loaded ${fmtDT(Date.now())}.` }));
     }
-    let leads, P, spend;
-    if (demo) ({ leads, P, spend } = mockData());
+    if (view === 'sync') {
+      if (req.method !== 'POST') { res.setHeader('Location', '/admin/analytics'); return res.status(303).end(); }
+      if (!demo) await adspend.sync(90);
+      res.setHeader('Location', '/admin/analytics' + (demo ? '?demo=1' : '')); return res.status(303).end();
+    }
+    let leads, P, spend; const X = { demo };
+    if (demo) { ({ leads, P, spend } = mockData()); X.adRows = mockAdRows(leads); X.sessions = mockSessions(); X.status = { at: new Date().toISOString(), since: 'demo', until: 'demo', google: { ok: true, rows: 0, spend: 0 }, meta: { ok: true, rows: 0, spend: 0 } }; }
     else {
       let tokens;
       [leads, P, spend, tokens] = await Promise.all([loadLeads(), loadPipedrive(), loadSpend(), pd.loadTokens().catch(() => null)]);
+      if (view === 'analytics') [X.adRows, X.status, X.sessions] = await Promise.all([adspend.load(SPEND_SINCE).catch(() => []), adspend.lastStatus(), loadSessions(90).catch(() => [])]);
       P.domain = tokens?.api_domain || '';
     }
     const rows = joinRows(leads, P);
@@ -615,7 +673,7 @@ module.exports = async (req, res) => {
     }
     const stamp = `Loaded ${fmtDT(Date.now())}.`;
     const html = view === 'pipeline' ? page('Pipeline', 'pipeline', viewPipeline(rows, P, test), { test, demo, stamp })
-      : view === 'analytics' ? page('Analytics', 'analytics', viewAnalytics(rows, P, spend, test), { test, demo, stamp })
+      : view === 'analytics' ? page('Analytics', 'analytics', viewAnalytics(rows, P, spend, test, X), { test, demo, stamp })
       : page('Leads', 'leads', viewLeads(rows, P, test), { test, demo, stamp });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.status(200).send(html);

@@ -1,12 +1,52 @@
 {
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/admin", "destination": "/api/admin?view=leads" },
-    { "source": "/admin/pipeline", "destination": "/api/admin?view=pipeline" },
-    { "source": "/admin/analytics", "destination": "/api/admin?view=analytics" },
-    { "source": "/admin/login", "destination": "/api/admin?view=login" },
-    { "source": "/admin/logout", "destination": "/api/admin?view=logout" },
-    { "source": "/admin/landing", "destination": "/api/admin?view=landing" },
-    { "source": "/admin/export", "destination": "/api/admin?view=export" }
-  ]
+    {
+      "source": "/admin",
+      "destination": "/api/admin?view=leads"
+    },
+    {
+      "source": "/admin/pipeline",
+      "destination": "/api/admin?view=pipeline"
+    },
+    {
+      "source": "/admin/analytics",
+      "destination": "/api/admin?view=analytics"
+    },
+    {
+      "source": "/admin/login",
+      "destination": "/api/admin?view=login"
+    },
+    {
+      "source": "/admin/logout",
+      "destination": "/api/admin?view=logout"
+    },
+    {
+      "source": "/admin/landing",
+      "destination": "/api/admin?view=landing"
+    },
+    {
+      "source": "/admin/sync",
+      "destination": "/api/admin?view=sync"
+    },
+    {
+      "source": "/admin/export",
+      "destination": "/api/admin?view=export"
+    }
+  ],
+  "functions": {
+    "api/spend-sync.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "ad-spend-sync": {
+      "schedule": "7 * * * *",
+      "function": "api/spend-sync"
+    }
+  }
 }

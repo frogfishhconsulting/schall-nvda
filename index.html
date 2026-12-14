@@ -221,6 +221,21 @@
   footer .addr{color:#e3e8f1;font-size:14.5px;margin-bottom:22px}
   footer a{color:#e3e8f1}
 
+  /* --- Trust section --- */
+  .trust{background:#fff}
+  .results{max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .results>div{background:var(--soft);border-radius:10px;padding:20px 18px;text-align:center}
+  .results b{display:block;font-size:30px;font-weight:500;color:var(--navy);line-height:1.1}
+  .results span{display:block;font-size:13.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+  .results-note{text-align:center;font-size:13px;color:var(--muted);margin:12px 0 34px}
+  .people{max-width:980px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .person{display:flex;gap:18px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:20px}
+  .person img{width:96px;height:96px;border-radius:50%;object-fit:cover;flex:none;background:var(--soft-2)}
+  .person b{display:block;font-size:18px;font-weight:500;color:var(--navy)}
+  .person .role{display:block;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--steel);margin:2px 0 8px}
+  .person p{margin:0;font-size:15px;color:#4a5566;line-height:1.55}
+  .fees{max-width:980px;margin:22px auto 0;background:#f3f7f4;border:1px solid #d6e7dc;border-radius:10px;padding:14px 18px;font-size:15.5px;color:#2f4b3a;text-align:center}
+  @media (max-width:960px){.results{grid-template-columns:1fr 1fr}.people{grid-template-columns:1fr}.results b{font-size:26px}}
   /* --- CRO v2 --- */
   .hero .wrap{grid-template-areas:"intro card" "more card";grid-template-rows:auto 1fr;row-gap:0}
   .hero .intro{grid-area:intro}.hero .more{grid-area:more}.hero .card{grid-area:card}
@@ -393,6 +408,38 @@
         </div>
       </form>
     </div>
+  </div>
+</section>
+
+<section id="the-firm" class="blk trust">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">The firm</div>
+      <h2>Why investors choose Schall, Brown &amp; Schwartz</h2>
+      <p>A securities class action firm singularly committed to recovering shareholder money from publicly traded companies that commit fraud.</p>
+      <div class="diamond"><i></i></div>
+    </div>
+    <div class="results">
+      <div><b>$187.5M</b><span>Snap, Inc. Securities Litigation<br>Settlement (2021)</span></div>
+      <div><b>$140M</b><span>Bultemeyer v. CenturyLink<br>Jury verdict (2024)</span></div>
+      <div><b>$100M</b><span>Pattern Energy Securities Litigation<br>Settlement (2024)</span></div>
+      <div><b>$90M</b><span>Altria Group Securities Litigation<br>Settlement (2022)</span></div>
+    </div>
+    <p class="results-note">Selected recoveries. Prior results do not guarantee a similar outcome.</p>
+    <div class="people">
+      <div class="person">
+        <img src="https://i0.wp.com/schallfirm.com/wp-content/uploads/2026/06/Brian-Schall-HOME-NEW-272x274-1.png" alt="Brian Schall" width="96" height="96" loading="lazy">
+        <div><b>Brian Schall</b><span class="role">Founding Partner</span>
+        <p>Has played a central role in recovering hundreds of millions of dollars for investors. J.D., McGeorge School of Law.</p></div>
+      </div>
+      <div class="person">
+        <img src="https://i0.wp.com/schallfirm.com/wp-content/uploads/2026/06/Andrew-Brown-285x285-1.jpg" alt="Andrew J. Brown" width="96" height="96" loading="lazy">
+        <div><b>Andrew J. Brown</b><span class="role">Partner, Head of Litigation</span>
+        <p>Lead trial counsel on the $140 million jury verdict in Bultemeyer v. CenturyLink. Trial lawyer since 1992.</p></div>
+      </div>
+    </div>
+    <div class="fees"><b>No upfront fees.</b> The firm represents investors on a contingency fee basis and advances the costs of the case.</div>
+    <p class="sec-cta"><a href="#evaluate" class="btn-red">See if you qualify</a></p>
   </div>
 </section>
 

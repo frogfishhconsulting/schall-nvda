@@ -593,6 +593,8 @@
     loadCalendly(function(){});
     document.getElementById('bookBtn').onclick = function(){
       track('priority_book_click', {lead_tier: lt, event_id: eventId});
+      // Record the click on the lead for the admin (fire-and-forget).
+      try { var cb = JSON.stringify({lead_id: eventId, type: 'click'}); if (!(navigator.sendBeacon && navigator.sendBeacon('/api/booking', new Blob([cb], {type: 'text/plain'})))) fetch('/api/booking', {method: 'POST', body: cb, keepalive: true}).catch(function(){}); } catch(_){}
       var url = C.calendlyUrl + (C.calendlyUrl.indexOf('?')>-1?'&':'?') + 'utm_source=intc_lp&utm_campaign=priority_' + lt + '&utm_content=' + encodeURIComponent(eventId);
       loadCalendly(function(){
         window.Calendly.initPopupWidget({url: url, prefill: {

@@ -160,7 +160,7 @@ function joinRows(leads, P) {
       tier: l.lead_tier, priority: !!l.priority, value: l.value, basis: l.est_cost_basis_min || 0, amount: l.amount_label,
       windows: (l.purchase_window_labels || []).join(', '), outside: l.also_bought_outside_period,
       consent: !!l.consent?.sms_calls, channel: channelOf(l), utm: { s: l.utm_source, m: l.utm_medium, c: l.utm_campaign, t: l.utm_term, ct: l.utm_content },
-      click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l), adKey: adspend.adKey(l), booking: l.booking || null,
+      click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l), adKey: adspend.adKey(l), booking: l.booking || null, bookClick: l.book_click_at || null,
       pdOk: !!l.pd?.ok, pdError: l.pd?.error || null, dealId, deal: d,
       stage: st ? st.name : (d ? String(d.stage_id) : null), stageOrder: st ? (st.pipeline_id === 1 ? st.order : 100 + st.order) : 0,
       stageId: d ? d.stage_id : null, pipelineId: st ? st.pipeline_id : null, owner: d?.owner || '', dealStatus: d?.status || '',
@@ -240,7 +240,8 @@ const kpi = (l, v, s) => `<div class="kpi"><div class="l">${esc(l)}</div><div cl
 const isBooked = (r) => r.booking && r.booking.status !== 'canceled';
 function bookingCell(r) {
   const b = r.booking;
-  if (!b) return r.priority ? '<span class="muted">Not yet</span>' : '<span class="muted">–</span>';
+  if (!b && r.bookClick) return `<span class="warn">Clicked, didn't book</span> <span class="small muted">${esc(fmtDT(r.bookClick))}</span>`;
+  if (!b) return r.priority ? '<span class="muted">Not clicked</span>' : '<span class="muted">–</span>';
   if (b.status === 'canceled') return '<span class="bad">Canceled</span>';
   const when = b.start_time ? `for ${esc(fmtDT(b.start_time))}` : `booked ${esc(fmtDT(b.at))}`;
   return `<span class="ok">✓ Call</span> <span class="small muted">${when}${b.verified ? '' : ' · unverified'}</span>`;
@@ -255,7 +256,7 @@ function viewLeads(rows, P, test) {
   const prio = live.filter((r) => r.priority);
   let h = `<h1>Leads</h1><div class="muted">Every intake submission, its score, and what happened to it in Schall's Pipedrive.</div>`;
   if (!P.connected) h += `<div class="note">Pipedrive is not connected, so stage and follow-up columns are empty.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${form.length}`, form.length - synced ? `<span class="bad">${form.length - synced} failed to sync</span>` : 'all synced')}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${pct(live.filter((r) => r.priority && isBooked(r)).length, prio.length)} of priority leads` : 'offered to $500K+ leads')}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${form.length}`, form.length - synced ? `<span class="bad">${form.length - synced} failed to sync</span>` : 'all synced')}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${live.filter((r) => r.bookClick || r.booking).length} of ${prio.length} priority leads clicked Book` : 'offered to $500K+ leads')}</div>`;
   h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
   if (!live.length) h += `<tr><td colspan="20" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
@@ -584,6 +585,7 @@ function mockData() {
       consent: { sms_calls: rnd() < 0.86 }, utm_source: ch, utm_medium: ch === 'google' ? 'cpc' : 'paid_social', utm_campaign: ch === 'google' ? 'intc_class_action' : 'intc_lead_plaintiff',
       utm_content: pick(ADS[ch]), gclid: ch === 'google' ? 'demo' : undefined, fbclid: ch === 'meta' ? 'demo' : undefined,
       received_at: new Date(created).toISOString(), pd: { ok: !syncFail, deal_id: dealId, error: syncFail ? 'pipedrive POST /api/v2/deals 429: rate limited' : null },
+      book_click_at: prio && rnd() < 0.7 ? new Date(created + 3e5).toISOString() : undefined,
       booking: prio && rnd() < 0.45 ? { at: new Date(created + 6e5).toISOString(), start_time: new Date(created + (1 + rnd() * 3) * 864e5).toISOString(), status: rnd() < 0.1 ? 'canceled' : 'booked', verified: true } : undefined });
     if (!dealId) continue;
     // How far it got, weighted by tier and age.

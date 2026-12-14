@@ -1,5 +1,6 @@
 // Records a Calendly booking on the lead it came from (the landing page's thank-you screen).
-// Body (text/plain JSON): { lead_id, event_uri, invitee_uri }. Only stamps a lead that exists.
+// Body (text/plain JSON): { lead_id, event_uri, invitee_uri } for a booking, or { lead_id, type: 'click' }
+// when the visitor clicks "Book a call". Only stamps a lead that exists.
 // Reported by the visitor's browser; with CALENDLY_TOKEN set, lib/calendly.js confirms it
 // against Calendly and keeps the scheduled time and cancellations current.
 const pd = require('../lib/pipedrive');
@@ -18,6 +19,10 @@ module.exports = async (req, res) => {
     const raw = await pd.redis(['GET', 'lead:' + id]);
     if (!raw) return res.status(204).end();
     const lead = JSON.parse(raw);
+    if (b.type === 'click') {
+      if (!lead.book_click_at) { lead.book_click_at = new Date().toISOString(); await pd.redis(['SET', 'lead:' + id, JSON.stringify(lead)]); }
+      return res.status(204).end();
+    }
     if (!lead.booking) {
       const ev = String(b.event_uri || ''), inv = String(b.invitee_uri || '');
       lead.booking = { at: new Date().toISOString(), event_uri: URI('event').test(ev) ? ev : '', invitee_uri: URI('invitee').test(inv) ? inv : '', status: 'booked', verified: false };

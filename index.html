@@ -16,6 +16,7 @@
     gtmId: "GTM-KX34PK2P",   // Google tag for the Schall Google Ads account (640-413-7595)
     googleAdsId: "AW-18631755231",
     googleAdsLeadLabel: "ssB6CPOnmcsdEN-LqLRF", // "Submit lead form" conversion
+    googleAdsQualifiedLabel: "", // "Qualified lead (A/B)" secondary conversion: paste its label here once created
     metaPixelId: "1145085638288055", // Meta Pixel: Schall INTC (ad account 1792432502244145)
     // Priority leads (class-period cost basis at or above this) get a booking link on the thank-you screen.
     priorityMin: 500000,
@@ -707,6 +708,14 @@
         if (C.googleAdsId) gtag('set', 'user_data', {email: payload.email, phone_number: '+1' + String(payload.phone).replace(/\D/g,'').slice(-10)});
         if (C.googleAdsId && C.googleAdsLeadLabel) gtag('event', 'conversion', {
           send_to: C.googleAdsId + '/' + C.googleAdsLeadLabel, value: res.value || 1, currency: 'USD', transaction_id: eventId});
+        // Tier A/B also send a separate "qualified lead" signal, ready to optimize on once volume allows.
+        // Meta: custom QualifiedLead (deduped with the server's CAPI QualifiedLead). Google: a secondary
+        // conversion action, fired only once its label is set in SBS_CONFIG.googleAdsQualifiedLabel.
+        if (lt === 'A' || lt === 'B') {
+          if (window.fbq) fbq('trackCustom', 'QualifiedLead', {content_category: 'INTC', lead_tier: lt, value: res.value || 0, currency: 'USD'}, {eventID: eventId + '_QualifiedLead'});
+          if (C.googleAdsId && C.googleAdsQualifiedLabel) gtag('event', 'conversion', {
+            send_to: C.googleAdsId + '/' + C.googleAdsQualifiedLabel, value: res.value || 1, currency: 'USD', transaction_id: eventId + '_q'});
+        }
         var isPriority = res.priority != null ? res.priority : basis >= C.priorityMin;
         if (isPriority) showPriority(payload, basis, 0, eventId, lt);
         go('done');

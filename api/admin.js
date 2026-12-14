@@ -71,16 +71,17 @@ async function cached(key, ttl, fn) {
   return v;
 }
 
-async function loadPipedrive() {
+// knownIds: deal ids our lead store created. Those count as INTC deals even if renamed in Pipedrive.
+async function loadPipedrive(knownIds = new Set()) {
   const tokens = await pd.loadTokens().catch(() => null);
   if (!tokens) return { connected: false, deals: [], stages: {}, users: {}, flows: {} };
-  return cached('admin:pd:v1', 90, async () => {
+  return cached('admin:pd:v2:' + knownIds.size, 90, async () => {
     const [dealsRes, stagesRes, usersRes] = await Promise.all([
       pd.api('GET', '/api/v1/deals?status=all_not_deleted&limit=500&sort=add_time%20DESC'),
       pd.api('GET', '/api/v1/stages'),
       pd.api('GET', '/api/v1/users').catch(() => ({ data: [] })),
     ]);
-    const deals = (dealsRes.data || []).filter((d) => /^INTC \|/.test(d.title || '')).map((d) => ({
+    const deals = (dealsRes.data || []).filter((d) => /^INTC \|/.test(d.title || '') || knownIds.has(d.id)).map((d) => ({
       id: d.id, title: d.title, stage_id: d.stage_id, pipeline_id: d.pipeline_id, status: d.status,
       owner: d.owner_name || d.user_id?.name || '', add_time: d.add_time, update_time: d.update_time,
       stage_change_time: d.stage_change_time, activities: d.activities_count || 0, done_activities: d.done_activities_count || 0,
@@ -294,7 +295,7 @@ function viewLeads(rows, P, test) {
   h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
   if (!live.length) h += `<tr><td colspan="20" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
-    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
+    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>${/^INTC \|/.test(r.deal.title || '') ? '' : `<div class="small muted" title="${esc(r.deal.title)}">renamed in Pipedrive</div>`}` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
     const tl = r.timeline.length ? `<details><summary>${r.touches}</summary><ul>${r.timeline.map((t) => `<li>${esc(fmtDT(t.at))} · ${esc(t.who || '?')} · ${esc(t.text)}</li>`).join('')}</ul></details>` : '0';
     const respMs = r.firstAt ? r.firstAt - r.created : Date.now() - r.created;
     const respCls = r.firstAt ? (respMs > 864e5 ? 'warn' : 'ok') : (r.priority && respMs > 4 * 36e5 ? 'bad' : 'warn');
@@ -771,7 +772,10 @@ module.exports = async (req, res) => {
     if (demo) { ({ leads, P, spend } = mockData()); X.adRows = mockAdRows(leads); X.sessions = mockSessions(); X.calls = mockCalls(leads); X.callStatus = { ok: true, rows: X.calls.length, since: 'demo', until: 'demo' }; X.status = { at: new Date().toISOString(), since: 'demo', until: 'demo', google: { ok: true, rows: 0, spend: 0 }, meta: { ok: true, rows: 0, spend: 0 } }; }
     else {
       let tokens;
-      [leads, P, spend, tokens] = await Promise.all([loadLeads(), loadPipedrive(), loadSpend(), pd.loadTokens().catch(() => null)]);
+      [leads, spend, tokens] = await Promise.all([loadLeads(), loadSpend(), pd.loadTokens().catch(() => null)]);
+      const knownIds = new Set(leads.map((l) => Number(l.pd?.deal_id)).filter(Boolean));
+      if (knownIds.size) pd.redis(['SADD', 'intc:deals', ...[...knownIds].map(String)]).catch(() => {});
+      P = await loadPipedrive(knownIds);
       if (view === 'analytics') [X.adRows, X.status, X.sessions, X.calls, X.callStatus] = await Promise.all([adspend.load(SPEND_SINCE).catch(() => []), adspend.lastStatus(), loadSessions(90).catch(() => []), callrail.load(0).catch(() => []), callrail.lastStatus()]);
       if (view === 'analytics') X.calStatus = await calendly.lastStatus();
       P.domain = tokens?.api_domain || '';

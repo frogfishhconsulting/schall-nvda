@@ -3,7 +3,7 @@
 //  - call activities logged
 // Env: SLACK_WEBHOOK_URL (falls back to logging only)
 
-const { api, webhookPassword } = require('../../lib/pipedrive');
+const { api, webhookPassword, redis } = require('../../lib/pipedrive');
 
 const cache = {};
 async function lookup(kind, id) {
@@ -42,6 +42,9 @@ module.exports = async (req, res) => {
 
   // Only Intel campaign deals (created by the landing page) trigger alerts.
   const isIntc = (title) => /^INTC \|/.test(title || '');
+  // Deals our landing page created stay INTC deals even after someone renames them in Pipedrive.
+  const known = async (id) => { try { return id ? Number(await redis(['SISMEMBER', 'intc:deals', String(id)])) === 1 : false; } catch (e) { return false; } };
+  const intcDeal = async (d) => isIntc(d?.title) || known(d?.id);
 
   try {
     // INTC deal deleted or merged away: always log it, keep a record for the admin, and alert.
@@ -56,16 +59,16 @@ module.exports = async (req, res) => {
     // INTC deal renamed so it no longer starts with "INTC |" (the admin then can't see it).
     if (entity === 'deal' && isIntc(prev.title) && cur.title && !isIntc(cur.title)) {
       console.log('[webhook] INTC deal renamed', cur.id, prev.title, '->', cur.title);
-      await slack(`:pencil2: INTC deal renamed in Pipedrive: *${prev.title}* is now *${cur.title}* (#${cur.id}). It drops out of the INTC admin views.`);
+      await slack(`:pencil2: INTC deal renamed in Pipedrive: *${prev.title}* is now *${cur.title}* (#${cur.id}). The admin still tracks it by deal id.`);
       return res.status(200).json({ ok: true });
     }
-    if (entity === 'deal' && !isIntc(cur.title)) return res.status(200).json({ ok: true, skipped: 'not_intc' });
+    if (entity === 'deal' && !(await intcDeal(cur))) return res.status(200).json({ ok: true, skipped: 'not_intc' });
     if (entity === 'deal' && /change|updated/.test(action) && prev.stage_id != null && prev.stage_id !== cur.stage_id) {
       const [to, from, who] = await Promise.all([lookup('stage', cur.stage_id), lookup('stage', prev.stage_id), lookup('user', meta.user_id || cur.user_id)]);
       await slack(`:arrow_right: *${cur.title || 'Deal'}* moved from *${from?.name || prev.stage_id}* to *${to?.name || cur.stage_id}*${who?.name ? ` by ${who.name}` : ''}`);
     } else if (entity === 'activity' && /create|added/.test(action) && cur.type === 'call') {
       const [deal, who] = await Promise.all([lookup('deal', cur.deal_id), lookup('user', cur.owner_id || cur.user_id)]);
-      if (!isIntc(deal?.title)) return res.status(200).json({ ok: true, skipped: 'not_intc' });
+      if (!(await intcDeal(deal))) return res.status(200).json({ ok: true, skipped: 'not_intc' });
       await slack(`:telephone_receiver: Call logged${who?.name ? ` by ${who.name}` : ''}${deal?.title ? ` on *${deal.title}*` : ''}: ${cur.subject || ''}`);
     }
   } catch (e) {

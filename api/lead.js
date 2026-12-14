@@ -159,16 +159,19 @@ module.exports = async (req, res) => {
   if (process.env.SLACK_WEBHOOK_URL) {
     const fmt = (n) => '$' + Number(n).toLocaleString('en-US');
     const src = [record.utm_source, record.utm_campaign].filter(Boolean).join(' / ') || (record.gclid ? 'google' : record.fbclid ? 'meta' : 'direct');
+    // Tier A/B: ping the channel (or SLACK_PRIORITY_MENTION, e.g. "<@U0123ABC>" for one person) so it gets called fast.
+    const ping = s.priority ? (process.env.SLACK_PRIORITY_MENTION || '<!here>') + ' ' : '';
     jobs.push(post(process.env.SLACK_WEBHOOK_URL, {
-      text: `${s.priority ? 'PRIORITY ' : ''}New INTC lead: Tier ${s.lead_tier} | ${s.amount_label} | ${record.first_name} ${record.last_name}`,
+      text: `${ping}${s.priority ? ':rotating_light: PRIORITY ' : ''}New INTC lead: Tier ${s.lead_tier} | ${s.amount_label} | ${record.first_name} ${record.last_name}`,
       blocks: [
-        { type: 'section', text: { type: 'mrkdwn', text: `${s.priority ? ':star: *PRIORITY: booking link shown*\n' : ''}*New INTC lead: Tier ${s.lead_tier}*\n*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}` } },
+        { type: 'section', text: { type: 'mrkdwn', text: `${s.priority ? `${ping}:rotating_light: *PRIORITY LEAD: call now* (booking link shown)\n` : ''}*New INTC lead: Tier ${s.lead_tier}*\n*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}` } },
         { type: 'section', fields: [
           { type: 'mrkdwn', text: `*Amount invested*\n${s.amount_label}` },
           { type: 'mrkdwn', text: `*When bought*\n${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}` },
           { type: 'mrkdwn', text: `*Source*\n${src}` },
           { type: 'mrkdwn', text: `*OK to text/call*\n${record.consent?.sms_calls ? 'Yes' : 'No'}` },
         ] },
+        { type: 'context', elements: [{ type: 'mrkdwn', text: '<https://intc.schallfirm.com/admin|Open the INTC admin>' }] },
       ],
     }, 'slack'));
   }

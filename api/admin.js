@@ -1,7 +1,6 @@
 // FrogFish internal admin for the Schall, Brown & Schwartz INTC campaign.
 // Routes (via vercel.json rewrites): /admin, /admin/pipeline, /admin/analytics, /admin/export
 // Auth: /admin/login with ADMIN_USER + ADMIN_PASSWORD, signed session cookie (lib/adminAuth.js).
-// Legacy private-link key (?k=) still accepted until the new login is confirmed; remove in a follow-up.
 // Data: our own lead store (Redis, written by /api/lead) joined live with Pipedrive (deals, stages, deal history).
 
 const crypto = require('crypto');
@@ -20,22 +19,6 @@ const MILESTONES = [
   { key: 'trades', label: 'Trades received', ids: [2, 49, 50, 44] },
   { key: 'alldocs', label: 'All docs signed', ids: [44] },
 ];
-
-/* ---------------- auth ---------------- */
-// Until ADMIN_PASSWORD is set, access is by a private link: /admin?k=<key>. The key is
-// generated once (by /admin/claim, which only works while no key exists) and kept in Redis;
-// after first use it is remembered in a cookie.
-async function keyAuthed(req, res) {
-  const stored = await pd.redis(['GET', 'admin:key']).catch(() => null);
-  if (!stored) return false;
-  const cookie = (req.headers.cookie || '').match(/(?:^|;\s*)sbs_admin=([^;]+)/);
-  const given = (req.query && req.query.k) || (cookie && decodeURIComponent(cookie[1])) || '';
-  const a = Buffer.from(crypto.createHash('sha256').update(String(given)).digest('hex'));
-  const b = Buffer.from(crypto.createHash('sha256').update(stored).digest('hex'));
-  if (!crypto.timingSafeEqual(a, b)) return false;
-  if (req.query && req.query.k) res.setHeader('Set-Cookie', `sbs_admin=${encodeURIComponent(stored)}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`);
-  return true;
-}
 
 /* ---------------- helpers ---------------- */
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -482,15 +465,6 @@ async function loginRoute(req, res) {
 module.exports = async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store');
-  if (req.query && req.query.view === 'claim') {
-    const existing = await pd.redis(['GET', 'admin:key']).catch(() => null);
-    if (existing) return res.status(403).send('Already claimed.');
-    const key = crypto.randomBytes(24).toString('base64url');
-    await pd.redis(['SET', 'admin:key', key, 'NX']);
-    const now = await pd.redis(['GET', 'admin:key']);
-    if (now !== key) return res.status(403).send('Already claimed.');
-    return res.status(200).send(key);
-  }
   const view = (req.query && req.query.view) || 'leads';
 
   if (view === 'logout') {
@@ -499,9 +473,8 @@ module.exports = async (req, res) => {
   }
   if (view === 'login') return loginRoute(req, res);
 
-  // Every other admin view needs a valid session (or, for now, the legacy ?k= key).
-  const ok = auth.sessionValid(req) || (await keyAuthed(req, res).catch(() => false));
-  if (!ok) {
+  // Every other admin view needs a valid session.
+  if (!auth.sessionValid(req)) {
     if (view === 'export' || req.method !== 'GET') return res.status(401).send('Authentication required.');
     res.setHeader('Location', '/admin/login?next=' + encodeURIComponent(requestedPath(req, view)));
     return res.status(302).end();

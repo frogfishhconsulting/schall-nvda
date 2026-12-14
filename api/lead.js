@@ -6,6 +6,7 @@
 // Set these in Vercel: Project > Settings > Environment Variables.
 
 const crypto = require('crypto');
+const slackUrl = require('../lib/slackurl');
 const pd = require('../lib/pipedrive');
 
 // Keep our own copy of every lead (for /admin), with the Pipedrive sync result.
@@ -161,7 +162,7 @@ module.exports = async (req, res) => {
 
   if (process.env.LEAD_WEBHOOK_URL) jobs.push(post(process.env.LEAD_WEBHOOK_URL, record, 'crm'));
 
-  if (process.env.SLACK_WEBHOOK_URL) {
+  if (slackUrl()) {
     const fmt = (n) => '$' + Number(n).toLocaleString('en-US');
     const src = [record.utm_source, record.utm_campaign].filter(Boolean).join(' / ') || (record.gclid ? 'google' : record.fbclid ? 'meta' : 'direct');
     // Same layout as the other lead-notification channels. Tier A/B: ping the channel
@@ -179,7 +180,7 @@ module.exports = async (req, res) => {
       '<https://intc.schallfirm.com/admin|Open INTC admin>',
     ].join('\n');
     const f = (k, v) => ({ type: 'mrkdwn', text: `*${k}*\n${v}` });
-    jobs.push(post(process.env.SLACK_WEBHOOK_URL, { text: `${ping}${title}: ${record.first_name} ${record.last_name} (Tier ${s.lead_tier}, ${s.amount_label})\n${body}`, blocks: [
+    jobs.push(post(slackUrl(), { text: `${ping}${title}: ${record.first_name} ${record.last_name} (Tier ${s.lead_tier}, ${s.amount_label})\n${body}`, blocks: [
       { type: 'section', text: { type: 'mrkdwn', text: `${ping}${title.replace(/^(:[a-z_]+:) /, '$1 *')}*` } },
       { type: 'section', fields: [
         f('Lead', `${record.first_name} ${record.last_name}`), f('Tier', `${s.lead_tier}  ·  ${s.amount_label}`),

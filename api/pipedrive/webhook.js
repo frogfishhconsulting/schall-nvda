@@ -4,6 +4,7 @@
 // Env: SLACK_WEBHOOK_URL (falls back to logging only)
 
 const { api, webhookPassword, redis } = require('../../lib/pipedrive');
+const slackUrl = require('../../lib/slackurl');
 
 const cache = {};
 async function lookup(kind, id) {
@@ -49,8 +50,8 @@ const STAGE_EMOJI = { 62: ':handshake:', 49: ':handshake:', 50: ':handshake:', 4
 
 async function slack(msg) {
   const payload = typeof msg === 'string' ? { text: msg } : msg;
-  if (!process.env.SLACK_WEBHOOK_URL) { console.log('[webhook] slack (not configured):', payload.text); return; }
-  await fetch(process.env.SLACK_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  if (!slackUrl()) { console.log('[webhook] slack (not configured):', payload.text); return; }
+  await fetch(slackUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     .catch((e) => console.error('[webhook] slack', e.message));
 }
 

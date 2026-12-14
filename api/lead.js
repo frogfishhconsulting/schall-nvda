@@ -17,6 +17,11 @@ async function saveLead(record, pdRes) {
     delete doc.consent_text_full;
     await pd.redis(['SET', 'lead:' + id, JSON.stringify(doc)]);
     await pd.redis(['ZADD', 'leads', String(Date.now()), id]);
+    // Deal -> lead lookup so Pipedrive status alerts can name the lead even after a rename.
+    if (pdRes?.deal_id) {
+      await pd.redis(['SET', 'intc:dealinfo:' + pdRes.deal_id, JSON.stringify({ lead_id: id, name: `${record.first_name || ''} ${record.last_name || ''}`.trim(), tier: record.lead_tier, amount: record.amount_label, priority: !!record.priority })]);
+      await pd.redis(['SADD', 'intc:deals', String(pdRes.deal_id)]);
+    }
   } catch (e) {
     console.error('[lead] store', e.message);
   }
@@ -159,21 +164,21 @@ module.exports = async (req, res) => {
   if (process.env.SLACK_WEBHOOK_URL) {
     const fmt = (n) => '$' + Number(n).toLocaleString('en-US');
     const src = [record.utm_source, record.utm_campaign].filter(Boolean).join(' / ') || (record.gclid ? 'google' : record.fbclid ? 'meta' : 'direct');
-    // Tier A/B: ping the channel (or SLACK_PRIORITY_MENTION, e.g. "<@U0123ABC>" for one person) so it gets called fast.
+    // Same layout as the other lead-notification channels. Tier A/B: ping the channel
+    // (or SLACK_PRIORITY_MENTION, e.g. "<@U0123ABC>" for one person) so it gets called fast.
     const ping = s.priority ? (process.env.SLACK_PRIORITY_MENTION || '<!here>') + ' ' : '';
-    jobs.push(post(process.env.SLACK_WEBHOOK_URL, {
-      text: `${ping}${s.priority ? ':rotating_light: PRIORITY ' : ''}New INTC lead: Tier ${s.lead_tier} | ${s.amount_label} | ${record.first_name} ${record.last_name}`,
-      blocks: [
-        { type: 'section', text: { type: 'mrkdwn', text: `${s.priority ? `${ping}:rotating_light: *PRIORITY LEAD: call now* (booking link shown)\n` : ''}*New INTC lead: Tier ${s.lead_tier}*\n*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}` } },
-        { type: 'section', fields: [
-          { type: 'mrkdwn', text: `*Amount invested*\n${s.amount_label}` },
-          { type: 'mrkdwn', text: `*When bought*\n${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}` },
-          { type: 'mrkdwn', text: `*Source*\n${src}` },
-          { type: 'mrkdwn', text: `*OK to text/call*\n${record.consent?.sms_calls ? 'Yes' : 'No'}` },
-        ] },
-        { type: 'context', elements: [{ type: 'mrkdwn', text: '<https://intc.schallfirm.com/admin|Open the INTC admin>' }] },
-      ],
-    }, 'slack'));
+    const title = s.priority ? `:rotating_light: PRIORITY lead: call now` : ':new: New INTC lead';
+    const body = [
+      `${ping}${title}`,
+      `*Lead*\n${record.first_name} ${record.last_name}`,
+      `*Phone / email*\n${record.phone}  |  ${record.email}`,
+      `*Tier*\n${s.lead_tier}  ·  ${s.amount_label} invested in the class period`,
+      `*Bought*\n${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`,
+      `*Source*\n${src}`,
+      `*OK to call/text*\n${record.consent?.sms_calls ? 'Yes' : 'No'}`,
+      '<https://intc.schallfirm.com/admin|Open INTC admin>',
+    ].join('\n');
+    jobs.push(post(process.env.SLACK_WEBHOOK_URL, { text: `${ping}${title}: ${record.first_name} ${record.last_name} (Tier ${s.lead_tier}, ${s.amount_label})`, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: body } }] }, 'slack'));
   }
 
   if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN) {

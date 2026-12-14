@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
 
   // Register webhooks (best effort). Pipedrive posts here when deals change or activities are added.
   const host = `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
-  const subs = [['deal', 'change'], ['deal', 'create'], ['activity', 'create']];
+  const subs = [['deal', 'change'], ['deal', 'create'], ['deal', 'delete'], ['activity', 'create']];
   try {
     const existing = await api('GET', '/api/v1/webhooks');
     const have = new Set((existing.data || []).map((w) => `${w.event_object}:${w.event_action}:${w.subscription_url}`));

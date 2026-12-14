@@ -38,6 +38,10 @@
       "destination": "/api/admin?view=marktest"
     },
     {
+      "source": "/admin/slacktest",
+      "destination": "/api/admin?view=slacktest"
+    },
+    {
       "source": "/admin/export",
       "destination": "/api/admin?view=export"
     }

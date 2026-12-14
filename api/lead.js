@@ -178,7 +178,17 @@ module.exports = async (req, res) => {
       `*OK to call/text*\n${record.consent?.sms_calls ? 'Yes' : 'No'}`,
       '<https://intc.schallfirm.com/admin|Open INTC admin>',
     ].join('\n');
-    jobs.push(post(process.env.SLACK_WEBHOOK_URL, { text: `${ping}${title}: ${record.first_name} ${record.last_name} (Tier ${s.lead_tier}, ${s.amount_label})`, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: body } }] }, 'slack'));
+    const f = (k, v) => ({ type: 'mrkdwn', text: `*${k}*\n${v}` });
+    jobs.push(post(process.env.SLACK_WEBHOOK_URL, { text: `${ping}${title}: ${record.first_name} ${record.last_name} (Tier ${s.lead_tier}, ${s.amount_label})\n${body}`, blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text: `${ping}${title.replace(/^(:[a-z_]+:) /, '$1 *')}*` } },
+      { type: 'section', fields: [
+        f('Lead', `${record.first_name} ${record.last_name}`), f('Tier', `${s.lead_tier}  ·  ${s.amount_label}`),
+        f('Phone', record.phone), f('Email', record.email),
+        f('Bought', `${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`), f('Source', src),
+        f('OK to call/text', record.consent?.sms_calls ? 'Yes' : 'No'),
+      ] },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: '<https://intc.schallfirm.com/admin|Open INTC admin>' }] },
+    ] }, 'slack'));
   }
 
   if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN) {

@@ -36,13 +36,21 @@ async function card(emoji, title, deal, update, extra = []) {
   if (update) lines.push(`*Update*\n${update}`);
   extra.forEach(([k, v]) => { if (v) lines.push(`*${k}*\n${v}`); });
   lines.push('<https://intc.schallfirm.com/admin|Open INTC admin>');
-  return lines.join('\n');
+  // Two-column fields like the other lead-notification channels; text stays as the plain fallback.
+  const fields = [['Lead', name], ['Tier', [tier, amount].filter(Boolean).join('  ·  ')], ['Update', update]].concat(extra).filter(([, v]) => v)
+    .map(([k, v]) => ({ type: 'mrkdwn', text: `*${k}*\n${v}` }));
+  return { text: lines.join('\n'), blocks: [
+    { type: 'section', text: { type: 'mrkdwn', text: `${emoji} *${title}*` } },
+    { type: 'section', fields: fields.slice(0, 10) },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: '<https://intc.schallfirm.com/admin|Open INTC admin>' }] },
+  ] };
 }
 const STAGE_EMOJI = { 62: ':handshake:', 49: ':handshake:', 50: ':handshake:', 44: ':white_check_mark:', 2: ':page_facing_up:' };
 
-async function slack(text) {
-  if (!process.env.SLACK_WEBHOOK_URL) { console.log('[webhook] slack (not configured):', text); return; }
-  await fetch(process.env.SLACK_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
+async function slack(msg) {
+  const payload = typeof msg === 'string' ? { text: msg } : msg;
+  if (!process.env.SLACK_WEBHOOK_URL) { console.log('[webhook] slack (not configured):', payload.text); return; }
+  await fetch(process.env.SLACK_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     .catch((e) => console.error('[webhook] slack', e.message));
 }
 

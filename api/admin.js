@@ -116,9 +116,12 @@ function summarizeFlow(items, deal, users) {
     if (!isFinite(ts)) continue;
     const who = users[d.user_id] || users[d.owner_id] || d.user_name || '';
     if (it.object === 'dealChange') {
-      if (d.change_source === 'api' || ts - created < 90000) continue;
-      if (d.field_key === 'stage_id') touches.push({ ts, who, kind: 'stage', text: `Stage: ${d.additional_data?.old_value_formatted || d.old_value} → ${d.additional_data?.new_value_formatted || d.new_value}` });
-      else if (['status', 'user_id', 'value', 'title'].includes(d.field_key)) touches.push({ ts, who, kind: 'edit', text: `${d.field_key} changed` });
+      // Skip only the deal's first 90 seconds (our own form writing it). Everything after counts,
+      // including moves made by Pipedrive automations or integrations (marked as such).
+      if (ts - created < 90000) continue;
+      const via = d.change_source && d.change_source !== 'app' ? ` (via ${d.change_source})` : '';
+      if (d.field_key === 'stage_id') touches.push({ ts, who, kind: 'stage', text: `Stage: ${d.additional_data?.old_value_formatted || d.old_value} → ${d.additional_data?.new_value_formatted || d.new_value}${via}` });
+      else if (['status', 'user_id', 'value', 'title'].includes(d.field_key)) touches.push({ ts, who, kind: 'edit', text: `${d.field_key} changed${via}` });
     } else if (it.object === 'activity') {
       if (ts - created < 90000) continue;
       touches.push({ ts, who, kind: d.type === 'call' ? 'call' : 'activity', text: `${d.done ? 'Done' : 'Planned'} ${d.type || 'activity'}: ${d.subject || ''}` });
@@ -153,7 +156,7 @@ function joinRows(leads, P) {
     const dealId = l.pd?.deal_id || null;
     const d = dealId ? byDeal[dealId] : null;
     if (d) used.add(d.id);
-    const f = d ? P.flows[d.id] || {} : {};
+    const f = d ? stageFallback(P.flows[d.id] || {}, d) : {};
     const created = new Date(l.received_at || l.submitted_at).getTime();
     const st = d ? P.stages[d.stage_id] : null;
     return {
@@ -173,7 +176,7 @@ function joinRows(leads, P) {
   });
   // INTC deals in Pipedrive with no matching form record (e.g. created before the lead store existed).
   P.deals.filter((d) => !used.has(d.id)).forEach((d) => {
-    const f = P.flows[d.id] || {};
+    const f = stageFallback(P.flows[d.id] || {}, d);
     const st = P.stages[d.stage_id];
     const m = /Tier ([ABCD])/.exec(d.title || '');
     rows.push({
@@ -189,6 +192,18 @@ function joinRows(leads, P) {
   });
   rows.sort((a, b) => b.created - a.created);
   return rows;
+}
+// If the deal history shows no touch but Pipedrive says the stage changed after creation, count that move.
+function stageFallback(f, d) {
+  const pt = (v) => (v ? new Date(String(v).replace(' ', 'T') + (String(v).endsWith('Z') ? '' : 'Z')).getTime() : NaN);
+  const created = pt(d.add_time), moved = pt(d.stage_change_time);
+  if (!isFinite(moved) || !isFinite(created) || moved - created < 90000) return f;
+  if (f.first_at && f.last_at >= moved) return f;
+  const o = { ...f, timeline: (f.timeline || []).slice() };
+  if (!o.first_at || moved < o.first_at) { o.first_at = moved; o.first_by = d.owner || ''; o.first_kind = 'stage'; }
+  o.last_at = Math.max(o.last_at || 0, moved);
+  if (!o.touches) { o.touches = 1; o.timeline.push({ ts: moved, at: moved, who: d.owner || '', kind: 'stage', text: 'Stage changed (from deal record)' }); }
+  return o;
 }
 const reached = (r, ms) => r.stageId != null && (ms.ids.includes(r.stageId) || r.pipelineId === 2);
 
@@ -292,8 +307,8 @@ function viewLeads(rows, P, test) {
   let h = `<h1>Leads</h1><div class="muted">Every intake submission, its score, and what happened to it in Schall's Pipedrive.</div>`;
   if (!P.connected) h += `<div class="note">Pipedrive is not connected, so stage and follow-up columns are empty.</div>`;
   h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${form.length}`, form.length - synced ? `<span class="bad">${form.length - synced} failed to sync</span>` : 'all synced')}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${live.filter((r) => r.bookClick || r.booking).length} of ${prio.length} priority leads clicked Book` : 'offered to $500K+ leads')}</div>`;
-  h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
-  if (!live.length) h += `<tr><td colspan="20" class="muted">No leads yet.</td></tr>`;
+  h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Since last touch</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
+  if (!live.length) h += `<tr><td colspan="21" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
     const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>${/^INTC \|/.test(r.deal.title || '') ? '' : `<div class="small muted" title="${esc(r.deal.title)}">renamed in Pipedrive</div>`}` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
     const tl = r.timeline.length ? `<details><summary>${r.touches}</summary><ul>${r.timeline.map((t) => `<li>${esc(fmtDT(t.at))} · ${esc(t.who || '?')} · ${esc(t.text)}</li>`).join('')}</ul></details>` : '0';
@@ -302,7 +317,7 @@ function viewLeads(rows, P, test) {
     h += `<tr class="${r.test ? 'test' : ''}"><td>${esc(fmtDT(r.created))}${r.test ? ' <span class="small warn">TEST</span>' : ''}</td><td>${tierPill(r.tier)}${r.priority ? ' <span title="Shown the booking link">★</span>' : ''}</td>
 <td><b>${esc(r.name)}</b></td><td>${esc(r.phone || '')}</td><td>${esc(r.email || '')}</td><td>${esc(r.amount || '')}</td><td>${esc(r.windows)}${r.outside ? ' <span class="small muted">(+ outside)</span>' : ''}</td>
 <td>${r.consent == null ? '–' : r.consent ? '<span class="ok">Yes</span>' : '<span class="muted">No</span>'}</td><td>${bookingCell(r)}</td><td>${pdCell}</td><td>${esc(r.stage || '–')}${r.dealStatus && r.dealStatus !== 'open' ? ` <span class="small muted">(${esc(r.dealStatus)})</span>` : ''}</td><td>${esc(r.owner || '–')}</td>
-<td>${r.firstAt ? `${esc(fmtDT(r.firstAt))}<div class="small muted">${esc(r.firstBy || '')} · ${esc(r.firstKind || '')}</div>` : '<span class="muted">Not yet</span>'}</td><td class="${respCls}">${r.firstAt ? dur(respMs) : 'waiting ' + dur(respMs)}</td>
+<td>${r.firstAt ? `${esc(fmtDT(r.firstAt))}<div class="small muted">${esc(r.firstBy || '')} · ${esc(r.firstKind || '')}</div>` : '<span class="muted">Not yet</span>'}</td><td class="${respCls}">${r.firstAt ? dur(respMs) : 'waiting ' + dur(respMs)}</td><td class="${r.lastAt ? (r.priority && Date.now() - r.lastAt > 864e5 && r.dealStatus === 'open' ? 'bad' : '') : 'muted'}">${r.lastAt ? dur(Date.now() - r.lastAt) + ' ago' : 'never'}</td>
 <td>${tl}</td><td>${esc(r.acts || '–')}</td><td>${esc(r.channel)}</td><td>${esc(r.utm.c || '–')}</td><td>${esc(r.utm.ct || r.utm.t || '–')}</td><td class="small">${esc(r.click || '–')}</td></tr>`;
   }
   return h + '</tbody></table></div>';

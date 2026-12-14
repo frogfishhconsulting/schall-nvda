@@ -7,6 +7,8 @@
 // They are never sent to Pipedrive, Slack or ad platforms. They are dropped once the visit submits.
 
 const pd = require('../lib/pipedrive');
+const auth = require('../lib/adminAuth');
+const internal = require('../lib/internal');
 
 const TTL = 90 * 864e2; // seconds
 const SID = /^[a-z0-9]{8,40}$/i;
@@ -36,8 +38,9 @@ function clean(b) {
   return out;
 }
 
-function merge(prev, s, now) {
-  const d = prev || { first_at: now, blocks: {} };
+function merge(prev, s, now, extra = {}) {
+  const d = prev || { first_at: now, blocks: {}, sid: extra.sid, iph: extra.iph };
+  if (extra.internal) d.internal = true;
   d.last_at = now;
   d.attr = Object.keys(d.attr || {}).length ? d.attr : s.attr;
   STAGES.forEach((k) => { d[k] = !!(d[k] || s[k]); });
@@ -47,7 +50,7 @@ function merge(prev, s, now) {
   if (s.amount) d.amount = s.amount;
   if (s.windows.length) d.windows = s.windows;
   d.consent = s.consent || !!d.consent;
-  d.test = d.test || s.test;
+  d.test = d.test || s.test || !!d.internal;
   d.mobile = d.mobile || s.mobile;
   if (d.submitted) delete d.contact; // the real lead record has it; no second copy
   else {
@@ -68,7 +71,9 @@ module.exports = async (req, res) => {
     if (!pd.redisCfg()) return res.status(204).end();
     const key = 'lp:s:' + b.sid, now = Date.now();
     const raw = await pd.redis(['GET', key]);
-    const doc = merge(raw ? JSON.parse(raw) : null, clean(b), now);
+    const ip = internal.clientIp(req), iph = internal.netHash(ip);
+    const isInternal = auth.sessionValid(req) || internal.hasCookie(req, 'sbs_internal', '1') || internal.excludedHashes().has(iph);
+    const doc = merge(raw ? JSON.parse(raw) : null, clean(b), now, { sid: b.sid, iph, internal: isInternal });
     await pd.redis(['SET', key, JSON.stringify(doc), 'EX', String(TTL)]);
     if (!raw) {
       await pd.redis(['ZADD', 'lp:sessions', String(doc.first_at), b.sid]);

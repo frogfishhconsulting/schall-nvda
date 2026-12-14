@@ -8,6 +8,7 @@ const pd = require('../lib/pipedrive');
 const auth = require('../lib/adminAuth');
 const adspend = require('../lib/adspend');
 const callrail = require('../lib/callrail');
+const internal = require('../lib/internal');
 
 const TZ = 'America/Los_Angeles';
 const NAVY = '#15274e', RED = '#9d2121', GRN = '#0a7d4f', AMB = '#b25e00', MUT = '#8a93a3', INK = '#1f2937';
@@ -437,8 +438,11 @@ async function loadSessions(days) {
   const out = [];
   for (let i = 0; i < chunks.length; i += 5) {
     const res = await Promise.all(chunks.slice(i, i + 5).map((c) => pd.redis(['MGET', ...c.map((x) => 'lp:s:' + x)])));
-    res.flat().forEach((v, j) => { if (v) { try { out.push(JSON.parse(v)); } catch (e) {} } });
+    const flatIds = chunks.slice(i, i + 5).flat();
+    res.flat().forEach((v, j) => { if (v) { try { const d = JSON.parse(v); d.sid = d.sid || flatIds[j]; out.push(d); } catch (e) {} } });
   }
+  const ex = internal.excludedHashes();
+  out.forEach((d) => { if (d.iph && ex.has(d.iph)) { d.test = true; d.internal = true; } });
   return out;
 }
 
@@ -495,6 +499,12 @@ function viewLanding(all, leads, test, days, demo, adRows = []) {
     .sort((a, b) => b.s.last_at - a.s.last_at);
   h += `<h2>Abandoned leads (${ab.filter((x) => !x.later).length})</h2><div class="note">People who typed an email or phone into step 2 but never submitted, with no activity for 30 minutes. They did <b>not</b> submit the form, so the consent column shows only whether the box was ticked when they left. These are <b>not</b> sent to Pipedrive, Slack or ad platforms. Whether to contact them is the firm's decision.</div>`;
   h += `<div class="card"><table><thead><tr><th>Last active</th><th>Name</th><th>Email</th><th>Phone</th><th>Invested</th><th>Bought</th><th>Consent box</th><th>Channel</th><th>Campaign / ad</th><th>Time on page</th><th>Later submitted?</th></tr></thead><tbody>${ab.map(({ s, later }) => `<tr class="${later || s.test ? 'test' : ''}"><td>${esc(fmtDT(s.last_at))}${s.test ? ' <span class="small warn">TEST</span>' : ''}</td><td><b>${esc(`${s.contact.first_name || ''} ${s.contact.last_name || ''}`.trim() || '–')}</b></td><td>${esc(s.contact.email || '–')}</td><td>${esc(s.contact.phone || '–')}</td><td>${esc(AMOUNT_LABEL[s.amount] || '–')}</td><td>${esc((s.windows || []).map((w) => WINDOW_LABEL[w] || w).join(', ') || '–')}</td><td>${s.consent ? '<span class="ok">Ticked</span>' : '<span class="muted">Not ticked</span>'}</td><td>${esc(channelOf(s.attr || {}))}</td><td>${esc([s.attr?.utm_campaign, s.attr?.utm_content || s.attr?.utm_term].filter(Boolean).join(' · ') || '–')}</td><td>${secs(s.time_ms)}</td><td>${later ? '<span class="ok">Yes, in Leads</span>' : '<span class="muted">No</span>'}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">None yet.</td></tr>'}</tbody></table></div>`;
+
+  // Recent visits, including test/internal ones, with a toggle to mark a visit as test.
+  const recent = all.filter((v) => v.first_at >= now - days * 864e5).sort((a, b) => b.first_at - a.first_at).slice(0, 60);
+  const stage = (v) => v.submitted ? 'Submitted' : v.typed ? 'Started contact details' : v.step2 ? 'Finished step 1' : v.started ? 'Started form' : 'Visited';
+  h += `<h2 id="recent">Recent visits</h2><div class="muted small" style="margin:-4px 0 8px">Last 60 visits, newest first, including test and internal ones. Visits from a browser signed in to this admin${process.env.EXCLUDE_IPS ? ' or from an excluded IP' : ''} are marked internal automatically. Use "Mark as test" for anything else that's you.</div>
+<div class="card"><table><thead><tr><th>Started</th><th>Channel</th><th>Campaign · ad</th><th>Device</th><th>Got to</th><th>Time on page</th><th>Status</th><th></th></tr></thead><tbody>${recent.map((v) => `<tr class="${v.test ? 'test' : ''}"><td>${esc(fmtDT(v.first_at))}</td><td>${esc(channelOf(v.attr || {}))}</td><td>${esc([v.attr?.utm_campaign, v.attr?.utm_content || v.attr?.utm_term].filter(Boolean).join(' · ') || '–')}</td><td>${v.mobile ? 'Mobile' : 'Desktop'}</td><td>${stage(v)}</td><td>${secs(v.time_ms)}</td><td>${v.internal ? '<span class="small warn">INTERNAL</span>' : v.test ? '<span class="small warn">TEST</span>' : '<span class="muted small">counted</span>'}</td><td>${v.internal || !v.sid ? '' : `<form method="post" action="/admin/marktest${demo ? '?demo=1' : ''}" style="margin:0"><input type="hidden" name="sid" value="${esc(v.sid)}"><button type="submit" style="font:inherit;font-size:12px;border:1px solid #cfd6e3;background:#fff;border-radius:6px;padding:3px 8px;cursor:pointer">${v.test && v.marked ? 'Unmark' : 'Mark as test'}</button></form>`}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No visits yet.</td></tr>'}</tbody></table></div>`;
   return h;
 }
 
@@ -650,7 +660,7 @@ async function loginRoute(req, res) {
     return res.status(401).send(loginPage({ next, user: body.username, error: 'Incorrect username or password.' }));
   }
   await auth.clearFails(req);
-  res.setHeader('Set-Cookie', auth.sessionCookie(auth.makeSession(c)));
+  res.setHeader('Set-Cookie', [auth.sessionCookie(auth.makeSession(c)), internal.internalCookie()]);
   res.setHeader('Location', next);
   return res.status(303).end();
 }
@@ -694,6 +704,17 @@ module.exports = async (req, res) => {
       if (req.method !== 'POST') { res.setHeader('Location', '/admin/analytics'); return res.status(303).end(); }
       if (!demo) await Promise.all([adspend.sync(90), callrail.sync(90)]);
       res.setHeader('Location', '/admin/analytics' + (demo ? '?demo=1' : '')); return res.status(303).end();
+    }
+    if (view === 'marktest') {
+      if (req.method !== 'POST') { res.setHeader('Location', '/admin/landing'); return res.status(303).end(); }
+      let body = req.body || {};
+      if (typeof body === 'string') body = Object.fromEntries(new URLSearchParams(body));
+      const sid = String(body.sid || '');
+      if (!demo && /^[a-z0-9]{8,40}$/i.test(sid)) {
+        const raw = await pd.redis(['GET', 'lp:s:' + sid]);
+        if (raw) { const d = JSON.parse(raw); const on = !(d.test && d.marked); d.test = on || !!d.internal; d.marked = on; await pd.redis(['SET', 'lp:s:' + sid, JSON.stringify(d), 'KEEPTTL']); }
+      }
+      res.setHeader('Location', '/admin/landing?test=1' + (demo ? '&demo=1' : '') + '#recent'); return res.status(303).end();
     }
     if (view === 'calls') {
       const [calls, lds, st] = demo ? [mockCalls(mockData().leads), mockData().leads, { ok: true, rows: 0, since: 'demo', until: 'demo' }] : await Promise.all([callrail.load(0).catch(() => []), loadLeads(), callrail.lastStatus()]);

@@ -34,6 +34,10 @@
       "destination": "/api/admin?view=calls"
     },
     {
+      "source": "/admin/marktest",
+      "destination": "/api/admin?view=marktest"
+    },
+    {
       "source": "/admin/export",
       "destination": "/api/admin?view=export"
     }

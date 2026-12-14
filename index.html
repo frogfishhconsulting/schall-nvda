@@ -89,6 +89,7 @@
   .chip.deadline .v{color:var(--red)}
   .chip .sub{font-size:14px;color:var(--muted);font-weight:400}
   .reassure{list-style:none;padding:0;margin:0;display:grid;gap:10px;color:#4a5566;font-size:16px}
+  @media (max-width:960px){.reassure{display:none}}
   .reassure li{display:flex;align-items:center;gap:12px}
   .reassure svg{flex:none}
 
@@ -219,6 +220,26 @@
   footer .addr{color:#e3e8f1;font-size:14.5px;margin-bottom:22px}
   footer a{color:#e3e8f1}
 
+  /* --- CRO v2 --- */
+  .hero .wrap{grid-template-areas:"intro card" "more card";grid-template-rows:auto 1fr;row-gap:0}
+  .hero .intro{grid-area:intro}.hero .more{grid-area:more}.hero .card{grid-area:card}
+  .facts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 26px;font-size:16px;color:var(--muted)}
+  .facts b{color:var(--navy);font-weight:500}.facts .dl b{color:var(--red)}.facts .sub{font-size:14px}
+  .hero{padding:56px 0 64px}
+  section.blk{padding:72px 0}
+  .sec-head{margin-bottom:36px}
+  .cta{padding:64px 0}
+  .tl{padding:30px 34px 24px}
+  .sec-cta{text-align:center;margin:36px 0 0}
+  .btn{background:var(--red)}.btn:hover{background:var(--red-2)}
+  .chip-btn{min-height:50px;padding:12px 16px;font-size:16px;font-weight:500;border-width:1.5px;border-color:#cfd6e3;box-shadow:0 1px 2px rgba(21,39,78,.05)}
+  .chip-btn:hover{border-color:var(--navy);background:#f7f9fc}
+  .chip-btn.sel{background:var(--navy);border-color:var(--navy);color:#fff}
+  .chip-btn.sel:before{content:"\2713";margin-right:8px}
+  .chips.amt{margin-bottom:6px}
+  .trustline{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:14px 0 0;font-size:13px;color:var(--muted)}
+  @media (min-width:961px){.trustline{display:none}}
+  .trustline span:before{content:"\2713";color:#2f6b4f;margin-right:5px;font-weight:700}
   .sticky{display:none}
   @media (max-width:960px){
     .wrap{padding:0 22px}
@@ -233,11 +254,18 @@
     header.top .logo img{height:42px}
     .hdr-phone span{display:none}
     .hdr-actions .btn-red{display:none}
-    .hero{padding:44px 0 64px}
-    .hero .wrap{grid-template-columns:1fr;gap:40px}
+    .hero{padding:22px 0 36px}
+    .hero .wrap{grid-template-columns:1fr;grid-template-areas:"intro" "card" "more";gap:18px}
+    .hero h1{font-size:30px;margin:10px 0 12px}
+    .facts{font-size:15px;margin:0;gap:2px 16px}
+    .anchors{display:none}
+    section[id]{scroll-margin-top:76px}
+    .card{scroll-margin-top:80px}
+    body.form-in-view .sticky{transform:translateY(110%)}
+    .sticky{transition:transform .25s ease}
     .lede{font-size:18px}
     .kicker{font-size:13px;letter-spacing:.08em}
-    section.blk{padding:72px 0}
+    section.blk{padding:48px 0}
     .alleg{grid-template-columns:1fr;gap:28px}
     .tl{padding:26px 16px 22px}
     .sticky{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);box-shadow:0 -4px 20px rgba(21,39,78,.1)}
@@ -282,14 +310,13 @@
 <main>
 <section class="hero">
   <div class="wrap">
-    <div>
+    <div class="intro">
       <div class="kicker">Intel Corporation &middot; NASDAQ: INTC</div>
       <h1>Did you lose money on Intel (INTC) stock? You may be able to lead this case.</h1>
+      <p class="facts"><span>Class period <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Lead plaintiff deadline <b>Jan 12, 2027</b> <span class="sub" id="daysLeft"></span></span></p>
+    </div>
+    <div class="more">
       <p class="lede">A securities class action has been filed against Intel (INTC). If you <strong>bought INTC between July 23 and October 29, 2026</strong>, our team will review your losses for free.</p>
-      <div class="dates">
-        <div class="chip"><span class="k">Class period</span><span class="v">Jul 23 to Oct 29, 2026</span></div>
-        <div class="chip deadline"><span class="k">Lead plaintiff deadline</span><span class="v">Jan 12, 2027 <span class="sub" id="daysLeft"></span></span></div>
-      </div>
       <ul class="reassure">
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Free, confidential review</li>
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>No obligation</li>
@@ -300,27 +327,32 @@
     <div class="card" id="evaluate">
       <div class="card-head">
         <h2>See if you qualify</h2>
-        <p>Two quick steps.</p>
+        <p>Three quick questions.</p>
       </div>
       <div class="progress"><i id="bar"></i></div>
       <form id="intake" novalidate>
         <div class="step active" data-step="1">
-          <div class="stepcount">Step 1 of 2</div>
+          <div class="stepcount">Step 1 of 3</div>
           <p class="q">When did you buy Intel (INTC)?</p>
           <p class="hint">Select all that apply.</p>
           <div class="chips" id="windows"></div>
           <p class="warn chipwarn" id="warn"></p>
 
-          <p class="q q2">About how much did you invest between Jul 23 and Oct 29, 2026?</p>
-          <p class="hint">Your total cost for the shares you bought in that window.</p>
-          <div class="chips amt" id="amounts"></div>
-
           <button type="button" class="btn" id="next1">Continue</button>
           <p class="err" id="err1"></p>
+          <p class="trustline"><span>Free &amp; confidential</span><span>No obligation</span><span>About 2 minutes</span></p>
+        </div>
+
+        <div class="step" data-step="1b">
+          <div class="stepcount">Step 2 of 3</div>
+          <p class="q">About how much did you invest between Jul 23 and Oct 29, 2026?</p>
+          <p class="hint">Your total cost for the shares you bought in that window.</p>
+          <div class="chips amt" id="amounts"></div>
+          <div class="nav"><button type="button" class="back" data-back>&larr; Back</button></div>
         </div>
 
         <div class="step" data-step="2">
-          <div class="stepcount">Step 2 of 2</div>
+          <div class="stepcount">Step 3 of 3</div>
           <p class="q">How can we reach you?</p>
           <p class="hint">A member of the firm's case team reviews every submission.</p>
           <div class="row">
@@ -397,6 +429,7 @@
       <div><span class="n">4</span><p>When the truth came out, investors who bought during the class period allegedly lost money.</p></div>
     </div>
     <p class="note">These are allegations only. No court has ruled on them, and the class has not been certified.</p>
+    <p class="sec-cta"><a href="#evaluate" class="btn-red">See if you qualify</a></p>
   </div>
 </section>
 
@@ -411,6 +444,7 @@
       <p>The court picks one or more investors to represent everyone in the class. Courts generally look for the investor with the largest financial loss who can fairly represent other shareholders.</p>
       <div class="callout">You don't have to be lead plaintiff to share in any recovery.</div>
     </div>
+    <p class="sec-cta"><a href="#evaluate" class="btn-red">See if you qualify</a></p>
   </div>
 </section>
 
@@ -549,6 +583,12 @@
       sel.amount = a[0];
       amtEl.querySelectorAll('.chip-btn').forEach(function(x){ x.classList.remove('sel'); });
       b.classList.add('sel');
+      // One tap answers this screen: move on after a short beat so the selection is seen.
+      setTimeout(function(){
+        if (history[history.length-1] !== '1b') return;
+        track('intake_step', {step: '1', amount_bucket: sel.amount, windows: sel.windows.join(',')});
+        go('2');
+      }, 220);
     }));
   });
   function amountInfo(){ var a = C.amounts.filter(function(x){ return x[0] === sel.amount; })[0]; return a ? {key:a[0], label:a[1], min:a[2]} : null; }
@@ -560,11 +600,16 @@
   form.addEventListener('focusin', function(){ if (!started){ started = true; track('intake_start'); } });
   function show(id, noScroll){
     form.querySelectorAll('.step').forEach(function(s){ s.classList.toggle('active', s.getAttribute('data-step') === id); });
-    document.getElementById('bar').style.width = id === 'done' ? '100%' : (id === '2' ? '50%' : '8%');
+    document.getElementById('bar').style.width = id === 'done' ? '100%' : ({'1': '10%', '1b': '40%', '2': '72%'}[id] || '10%');
     if (!noScroll && window.innerWidth < 900) document.getElementById('evaluate').scrollIntoView({behavior:'smooth', block:'start'});
   }
   function go(id){ history.push(id); show(id); }
   show('1', true);
+  (function(){
+    var card = document.getElementById('evaluate');
+    if (!card || !('IntersectionObserver' in window)) return;
+    new IntersectionObserver(function(es){ es.forEach(function(en){ document.body.classList.toggle('form-in-view', en.isIntersecting); }); }, {threshold: 0.15}).observe(card);
+  })();
   form.querySelectorAll('[data-back]').forEach(function(b){
     b.addEventListener('click', function(){ if (history.length > 1){ history.pop(); show(history[history.length-1]); } });
   });
@@ -573,9 +618,7 @@
     var e1 = document.getElementById('err1'); e1.textContent = '';
     if (!sel.windows.length){ e1.textContent = 'Select when you bought.'; return; }
     if (sel.windows.every(function(x){ return x === 'outside'; })){ e1.textContent = 'This case only covers purchases between July 23 and October 29, 2026. Questions? Call ' + phoneNum() + '.'; return; }
-    if (!sel.amount){ e1.textContent = 'Select about how much you invested.'; return; }
-    track('intake_step', {step: '1', amount_bucket: sel.amount, windows: sel.windows.join(',')});
-    go('2');
+    go('1b');
   });
 
   /* Priority booking (Calendly) */

@@ -191,6 +191,40 @@ function joinRows(leads, P) {
 }
 const reached = (r, ms) => r.stageId != null && (ms.ids.includes(r.stageId) || r.pipelineId === 2);
 
+// For form leads whose Pipedrive deal no longer shows up (it's not an open "INTC |" deal any more),
+// ask Pipedrive what happened: deleted, merged away, or renamed. Cached 5 minutes per deal.
+async function explainMissing(rows, P) {
+  const missing = rows.filter((r) => r.src === 'form' && r.dealId && !r.deal).slice(0, 15);
+  await Promise.all(missing.map(async (r) => {
+    r.pdMissing = await cached('admin:pdmiss:v1:' + r.dealId, 300, async () => {
+      let info;
+      try {
+        const d = (await pd.api('GET', `/api/v1/deals/${r.dealId}`)).data || {};
+        info = { found: true, title: d.title || '', status: d.status || '', deleted: d.status === 'deleted' || d.active === false || !!d.deleted, update_time: d.update_time || null, owner: d.owner_name || '' };
+      } catch (e) {
+        const m = / (\d{3}):/.exec(e.message || '');
+        return { found: false, http: m ? m[1] : '', note: m && (m[1] === '404' || m[1] === '410') ? 'gone' : 'lookup failed' };
+      }
+      try {
+        const flow = (await pd.api('GET', `/api/v1/deals/${r.dealId}/flow?limit=50`)).data || [];
+        const ch = flow.filter((it) => it.object === 'dealChange' && ['title', 'status', 'active_flag', 'deleted', 'stage_id'].includes(it.data?.field_key)).pop();
+        if (ch) { info.change = ch.data.field_key; info.by = P.users[ch.data.user_id] || ''; info.at = ch.timestamp || ch.data.log_time || null; info.to = ch.data.new_value; }
+      } catch (e) {}
+      return info;
+    }).catch(() => ({ found: false, note: 'lookup failed' }));
+  }));
+}
+function missingCell(r) {
+  const m = r.pdMissing;
+  const tail = (x) => `${x.by ? ' by ' + esc(x.by) : ''}${x.at ? ' · ' + esc(fmtDT(String(x.at).replace(' ', 'T') + (String(x.at).endsWith('Z') ? '' : 'Z'))) : ''}`;
+  if (!m) return `<span class="warn" title="Created, but not found in Pipedrive now">✓ sent, not found</span>`;
+  if (m.found && m.deleted) return `<span class="bad">Deleted in Pipedrive</span><div class="small muted">#${r.dealId}${tail(m)}</div>`;
+  if (m.found && !/^INTC \|/.test(m.title)) return `<a class="warn" href="${esc(r.pdDomain || '')}/deal/${r.dealId}" target="_blank">Renamed in Pipedrive</a><div class="small muted">now “${esc(m.title.slice(0, 60))}”${tail(m)}</div>`;
+  if (m.found) return `<a class="warn" href="${esc(r.pdDomain || '')}/deal/${r.dealId}" target="_blank">#${r.dealId} · ${esc(m.status)}</a><div class="small muted">not in the INTC list${tail(m)}</div>`;
+  if (m.note === 'gone') return `<span class="bad">Gone from Pipedrive</span><div class="small muted">#${r.dealId} deleted or merged into another deal (HTTP ${esc(m.http)})</div>`;
+  return `<span class="warn" title="${esc(m.note)}">✓ sent, not found</span><div class="small muted">couldn't check</div>`;
+}
+
 /* ---------------- layout ---------------- */
 function page(title, active, body, opts = {}) {
   const qs = (extra) => { const p = []; if (opts.demo) p.push('demo=1'); if (extra) p.push(extra); return p.length ? '?' + p.join('&') : ''; };
@@ -260,7 +294,7 @@ function viewLeads(rows, P, test) {
   h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
   if (!live.length) h += `<tr><td colspan="20" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
-    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>` : `<span class="warn" title="Created, but not found in Pipedrive now (deleted?)">✓ sent, not found</span>`) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
+    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
     const tl = r.timeline.length ? `<details><summary>${r.touches}</summary><ul>${r.timeline.map((t) => `<li>${esc(fmtDT(t.at))} · ${esc(t.who || '?')} · ${esc(t.text)}</li>`).join('')}</ul></details>` : '0';
     const respMs = r.firstAt ? r.firstAt - r.created : Date.now() - r.created;
     const respCls = r.firstAt ? (respMs > 864e5 ? 'warn' : 'ok') : (r.priority && respMs > 4 * 36e5 ? 'bad' : 'warn');
@@ -743,6 +777,7 @@ module.exports = async (req, res) => {
       P.domain = tokens?.api_domain || '';
     }
     const rows = joinRows(leads, P);
+    if (!demo && P.connected && view === 'leads') await explainMissing(rows, P).catch(() => {});
     if (view === 'export') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="sbs-intc-leads-${fmtDay(Date.now())}.csv"`);

@@ -647,7 +647,7 @@
       });
     };
     window.addEventListener('message', function(e){
-      if (e.data && e.data.event === 'calendly.event_scheduled'){
+      if (e.data && e.data.event === 'calendly.event_scheduled' && /^https:\/\/([a-z0-9-]+\.)?calendly\.com$/.test(e.origin || '')){
         document.getElementById('bookedNote').hidden = false;
         document.getElementById('bookBtn').hidden = true;
         track('priority_call_booked', {lead_tier: lt, event_id: eventId});

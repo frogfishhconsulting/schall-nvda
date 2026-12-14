@@ -44,6 +44,21 @@ module.exports = async (req, res) => {
   const isIntc = (title) => /^INTC \|/.test(title || '');
 
   try {
+    // INTC deal deleted or merged away: always log it, keep a record for the admin, and alert.
+    if (entity === 'deal' && /delete/.test(action || '') && isIntc(prev.title || cur.title)) {
+      const id = prev.id || cur.id || meta.entity_id || meta.id;
+      const who = await lookup('user', meta.user_id);
+      console.log('[webhook] INTC deal deleted', id, prev.title || cur.title, who?.name || meta.user_id || '');
+      try { await require('../../lib/pipedrive').redis(['SET', 'pd:deleted:' + id, JSON.stringify({ id, title: prev.title || cur.title, by: who?.name || '', at: new Date().toISOString() })]); } catch (e) {}
+      await slack(`:warning: INTC deal deleted in Pipedrive: *${prev.title || cur.title}* (#${id})${who?.name ? ` by ${who.name}` : ''}`);
+      return res.status(200).json({ ok: true });
+    }
+    // INTC deal renamed so it no longer starts with "INTC |" (the admin then can't see it).
+    if (entity === 'deal' && isIntc(prev.title) && cur.title && !isIntc(cur.title)) {
+      console.log('[webhook] INTC deal renamed', cur.id, prev.title, '->', cur.title);
+      await slack(`:pencil2: INTC deal renamed in Pipedrive: *${prev.title}* is now *${cur.title}* (#${cur.id}). It drops out of the INTC admin views.`);
+      return res.status(200).json({ ok: true });
+    }
     if (entity === 'deal' && !isIntc(cur.title)) return res.status(200).json({ ok: true, skipped: 'not_intc' });
     if (entity === 'deal' && /change|updated/.test(action) && prev.stage_id != null && prev.stage_id !== cur.stage_id) {
       const [to, from, who] = await Promise.all([lookup('stage', cur.stage_id), lookup('stage', prev.stage_id), lookup('user', meta.user_id || cur.user_id)]);

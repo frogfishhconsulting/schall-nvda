@@ -554,7 +554,7 @@
       <div><span class="n">2</span><p>A member of the firm's case team reviews it for free, usually within 48 hours.</p></div>
       <div><span class="n">3</span><p>They explain your options. You decide what to do, with no obligation.</p></div>
     </div>
-    <div class="explain">
+    <div class="explain" id="lead-plaintiff-b">
       <b>What's a "lead plaintiff"?</b>
       <p>The court picks one or a few investors, usually the ones who lost the most, to speak for everyone in the group. It's optional. You don't have to lead the case to share in any money that's recovered.</p>
     </div>
@@ -626,6 +626,10 @@
 
   var left = Math.ceil((d(C.deadline) - today) / DAY);
   if (left > 0) [].forEach.call(document.querySelectorAll('#daysLeft,[data-days]'), function(e){ e.textContent = '· ' + left + (left === 1 ? ' day left' : ' days left'); });
+
+  // Version B hides the #lead-plaintiff section (the "Lead Plaintiff FAQ" sitelink). Send that anchor to B's explainer.
+  function lpJump(){ if (window.SBS_VARIANT === 'b' && location.hash === '#lead-plaintiff') { var t = document.getElementById('lead-plaintiff-b'); if (t) t.scrollIntoView(); } }
+  lpJump(); window.addEventListener('load', function(){ setTimeout(lpJump, 0); }); window.addEventListener('hashchange', lpJump);
 
   (function(){
     var svg = document.getElementById('timeline'), NS='http://www.w3.org/2000/svg', F='Roboto, sans-serif';

@@ -305,12 +305,22 @@
     .chip{flex:1 1 100%}
   }
 </style>
-<!-- Microsoft Clarity (project "Schall INTC") -->
+<!-- Microsoft Clarity (project "Schall INTC"); recordings are tagged with the copy version (copy_variant) -->
 <script type="text/javascript">(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zs4s97gaxe");</script>
+<script>try { if (window.clarity) clarity('set', 'copy_variant', window.SBS_VARIANT === 'b' ? 'B plain English' : 'A current'); } catch(e){}</script>
 <script>
-  // Copy test: A = current page, B = plain English. Mockup: forced with ?v=b; the live split is not turned on.
-  (function(){ var m=/[?&]v=(a|b)\b/.exec(location.search), v=m?m[1]:'a';
-    window.SBS_VARIANT=v; if(v==='b') document.documentElement.classList.add('vb'); })();
+  // Copy test: A = current page, B = plain English. Each visitor gets one version at random and keeps it
+  // (cookie, 30 days). SPLIT_B is the share that sees B: set it to 0 to send everyone to A, 1 for everyone to B.
+  // ?v=a or ?v=b previews a version without changing the visitor's assignment.
+  (function(){ var SPLIT_B = 0.5, v, m = /[?&]v=(a|b)\b/.exec(location.search);
+    if (m) v = m[1];
+    else {
+      try { v = (document.cookie.match(/(?:^|; )sbs_v=(a|b)(?:;|$)/) || [])[1]; } catch(e){}
+      if (SPLIT_B <= 0) v = 'a'; else if (SPLIT_B >= 1) v = 'b';
+      else if (!v) v = Math.random() < SPLIT_B ? 'b' : 'a';
+      try { document.cookie = 'sbs_v=' + v + '; Max-Age=2592000; Path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch(e){}
+    }
+    window.SBS_VARIANT = v; if (v === 'b') document.documentElement.classList.add('vb'); })();
 </script>
 </head>
 <body>
@@ -805,7 +815,7 @@
         captured_at: new Date().toISOString()
       },
       fbp: cookie('_fbp'), fbc: cookie('_fbc') || (attr.fbclid ? 'fb.1.' + Date.now() + '.' + attr.fbclid : ''),
-      page_url: location.href, submitted_at: new Date().toISOString()
+      page_url: location.href, submitted_at: new Date().toISOString(), variant: window.SBS_VARIANT || ''
     }, attr);
 
     var btn = document.getElementById('submitBtn'); btn.disabled = true; btn.textContent = 'Submitting...';
@@ -855,7 +865,7 @@
   function f(n){ var el = form.elements[n]; return el ? String(el.value || '').trim() : ''; }
   function labelsSel(id, list){ var out = []; document.querySelectorAll('#' + id + ' .chip-btn.sel').forEach(function(b){ list.forEach(function(x){ if (x[1] === b.textContent) out.push(x[0]); }); }); return out; }
   function snapshot(){
-    return { sid: sid, attr: attr, started: st.started, step2: st.step2, typed: st.typed, submitted: st.submitted, block: st.block,
+    return { sid: sid, attr: attr, variant: window.SBS_VARIANT || '', started: st.started, step2: st.step2, typed: st.typed, submitted: st.submitted, block: st.block,
       time_ms: timeMs(), scroll: st.scroll, amount: labelsSel('amounts', C.amounts || [])[0] || '', windows: labelsSel('windows', C.windows || []),
       consent: !!(form.elements.contact_consent && form.elements.contact_consent.checked), hp: !!f('company_website'),
       mobile: !!(window.matchMedia && matchMedia('(pointer:coarse)').matches),

@@ -33,6 +33,7 @@ function clean(b) {
   out.consent = !!b.consent;
   out.test = !!b.test;
   out.mobile = !!b.mobile;
+  out.variant = b.variant === 'a' || b.variant === 'b' ? b.variant : '';
   const c = b.contact || {};
   out.contact = { first_name: str(c.first_name, 60), last_name: str(c.last_name, 60), email: str(c.email, 120), phone: str(c.phone, 30) };
   return out;
@@ -52,6 +53,7 @@ function merge(prev, s, now, extra = {}) {
   d.consent = s.consent || !!d.consent;
   d.test = d.test || s.test || !!d.internal;
   d.mobile = d.mobile || s.mobile;
+  if (s.variant && !d.variant) d.variant = s.variant;
   if (d.submitted) delete d.contact; // the real lead record has it; no second copy
   else {
     d.contact = d.contact || {};

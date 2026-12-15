@@ -543,6 +543,19 @@ function viewLanding(all, leads, test, days, demo, adRows = []) {
   h += `<div><h2>Step 1 stoppers</h2><div class="card"><table><thead><tr><th>What happened</th><th>Visits</th></tr></thead><tbody>${blocks.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${v}</td></tr>`).join('')}</tbody></table></div>
   <h2>By device</h2><div class="card"><table><thead><tr><th>Device</th><th>Visits</th><th>Avg time</th><th>Started</th><th>Submitted</th></tr></thead><tbody>${dev.map(([l, g]) => `<tr><td><b>${l}</b></td><td>${g.length}</td><td>${secs(mean(g.map((s) => s.time_ms).filter((t) => t > 0)))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.submitted).length, g.length)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
 
+  // Copy test (A current vs B plain English). Only visits and leads that recorded a version.
+  const VS = S.filter((s) => s.variant === 'a' || s.variant === 'b');
+  if (VS.length) {
+    const since = Math.min(...VS.map((s) => s.first_at));
+    const L = leads.filter((l) => (l.variant === 'a' || l.variant === 'b') && (test || !isTest(l)) && Date.parse(l.received_at || l.submitted_at || 0) >= now - days * 864e5);
+    const VN = { a: 'A · current copy', b: 'B · plain English' };
+    h += `<h2>Copy test: A vs B</h2><div class="muted small" style="margin:-4px 0 8px">Each visitor sees one version at random (50/50) and keeps it. Since ${esc(fmtDT(since))}. Judge B on A/B-tier leads, not just total leads; early numbers swing a lot.</div>
+<div class="card"><table><thead><tr><th>Version</th><th>Visits</th><th>Avg time</th><th>Started form</th><th>Finished step 1</th><th>Started contact</th><th>Submitted</th><th>Visit to lead</th><th>Leads</th><th>Tier A/B leads</th><th>A/B per 100 visits</th></tr></thead><tbody>${['a', 'b'].map((v) => {
+      const g = VS.filter((s) => s.variant === v), sub = g.filter((s) => s.submitted).length, lv = L.filter((l) => l.variant === v), ab = lv.filter((l) => l.lead_tier === 'A' || l.lead_tier === 'B').length;
+      return `<tr><td><b>${VN[v]}</b></td><td>${g.length}</td><td>${secs(mean(g.map((s) => s.time_ms).filter((x) => x > 0)))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.step2).length, g.length)}</td><td>${pct(g.filter((s) => s.typed).length, g.length)}</td><td>${sub}</td><td>${pct(sub, g.length)}</td><td>${lv.length}</td><td>${ab}</td><td>${g.length ? (ab / g.length * 100).toFixed(1) : '–'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
   // By channel
   const ch = {};
   S.forEach((s) => { const k = channelOf(s.attr || {}); (ch[k] = ch[k] || []).push(s); });
@@ -585,6 +598,7 @@ function mockSessions() {
     const ago = rnd() * 21 * 864e5, first = now - ago, ch = rnd() < 0.55 ? 'google' : 'meta', mobile = rnd() < (ch === 'meta' ? 0.85 : 0.6);
     const s = { first_at: first, last_at: first, attr: { utm_source: ch, utm_campaign: ch === 'google' ? 'intc_class_action' : 'intc_lead_plaintiff', utm_content: pick(ADS[ch]), [ch === 'google' ? 'gclid' : 'fbclid']: '1' }, mobile, blocks: {} };
     s.scroll = Math.round(15 + rnd() * 85);
+    if (ago < 10 * 864e5) s.variant = rnd() < 0.5 ? 'a' : 'b';
     s.started = rnd() < (ch === 'google' ? 0.34 : 0.22);
     if (s.started && rnd() < 0.07) s.blocks.outside_only = true;
     if (s.started && rnd() < 0.05) s.blocks.no_amount = true;

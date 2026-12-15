@@ -148,6 +148,7 @@ module.exports = async (req, res) => {
   if (lead.company_website) return res.status(200).json({ ok: true }); // honeypot
   if (!lead.email || !lead.phone || !lead.first_name) return res.status(400).json({ ok: false, error: 'missing_fields' });
 
+  lead.variant = lead.variant === 'a' || lead.variant === 'b' ? lead.variant : '';
   const s = score(lead);
   const record = {
     ...lead,

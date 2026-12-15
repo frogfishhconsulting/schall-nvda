@@ -221,6 +221,13 @@
   footer .addr{color:#e3e8f1;font-size:14.5px;margin-bottom:22px}
   footer a{color:#e3e8f1}
 
+  /* --- Copy test (A/B) --- */
+  html.vb [data-v="a"], html:not(.vb) [data-v="b"]{display:none !important}
+  .alleg.how{max-width:980px;grid-template-columns:repeat(3,1fr);gap:28px 36px}
+  @media (max-width:960px){.alleg.how{grid-template-columns:1fr}}
+  .explain{max-width:820px;margin:26px auto 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+  .explain b{display:block;color:var(--navy);font-weight:500;font-size:17px;margin-bottom:6px}
+  .explain p{margin:0;color:#4a5566;font-size:15.5px;line-height:1.6}
   /* --- Trust section --- */
   .trust{background:#fff}
   .results{max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
@@ -300,6 +307,11 @@
 </style>
 <!-- Microsoft Clarity (project "Schall INTC") -->
 <script type="text/javascript">(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zs4s97gaxe");</script>
+<script>
+  // Copy test: A = current page, B = plain English. Mockup: forced with ?v=b; the live split is not turned on.
+  (function(){ var m=/[?&]v=(a|b)\b/.exec(location.search), v=m?m[1]:'a';
+    window.SBS_VARIANT=v; if(v==='b') document.documentElement.classList.add('vb'); })();
+</script>
 </head>
 <body>
 
@@ -310,7 +322,8 @@
     <nav class="anchors" aria-label="On this page">
       <a href="#key-dates">Key dates</a>
       <a href="#the-case">The case</a>
-      <a href="#lead-plaintiff">Lead plaintiff</a>
+      <a href="#lead-plaintiff" data-v="a">Lead plaintiff</a>
+      <a href="#how" data-v="b">How it works</a>
       <a href="#faq">FAQ</a>
     </nav>
     <div class="hdr-actions">
@@ -326,16 +339,29 @@
 <main>
 <section class="hero">
   <div class="wrap">
-    <div class="intro">
+    <div data-v="a" class="intro">
       <div class="kicker">Intel Corporation &middot; NASDAQ: INTC</div>
       <h1>Did you lose money on Intel (INTC) stock? You may be able to lead this case.</h1>
       <p class="facts"><span>Class period <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Lead plaintiff deadline <b>Jan 12, 2027</b> <span class="sub" id="daysLeft"></span></span></p>
     </div>
-    <div class="more">
+    <div class="intro" data-v="b">
+      <div class="kicker">Intel Corporation &middot; NASDAQ: INTC</div>
+      <h1>Lost money on Intel stock? You may be able to get some of it back.</h1>
+      <p class="facts"><span>Covers shares bought <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Key deadline <b>Jan 12, 2027</b> <span class="sub" data-days></span></span></p>
+    </div>
+    <div data-v="a" class="more">
       <p class="lede">A securities class action has been filed against Intel (INTC). If you <strong>bought INTC between July 23 and October 29, 2026</strong>, our team will review your losses for free.</p>
       <ul class="reassure">
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Free, confidential review</li>
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>No obligation</li>
+        <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Takes about 2 minutes</li>
+      </ul>
+    </div>
+<div class="more" data-v="b">
+      <p class="lede">Investors have filed a group lawsuit (a "class action") saying Intel misled them. If you <strong>bought Intel shares between July 23 and October 29, 2026</strong> and lost money, you may be part of the group. We'll check for free.</p>
+      <ul class="reassure">
+        <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Free to check, nothing to pay up front</li>
+        <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>You don't have to lead the case</li>
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Takes about 2 minutes</li>
       </ul>
     </div>
@@ -447,14 +473,16 @@
   <div class="wrap">
     <div class="sec-head">
       <div class="k">Key dates</div>
-      <h2>Were your purchases in the class period?</h2>
-      <p>Only shares bought between July 23 and October 29, 2026 are covered by this case.</p>
+      <h2 data-v="a">Were your purchases in the class period?</h2>
+      <p data-v="a">Only shares bought between July 23 and October 29, 2026 are covered by this case.</p>
+      <h2 data-v="b">Did you buy during the covered dates?</h2>
+      <p data-v="b">Only Intel shares bought between July 23 and October 29, 2026 count for this case.</p>
       <div class="diamond"><i></i></div>
     </div>
     <div class="tl">
       <svg id="timeline" viewBox="0 0 1000 150" role="img" aria-label="Timeline showing the class period from July 23, 2026 to October 29, 2026 and the lead plaintiff deadline of January 12, 2027"></svg>
       <div class="tl-legend">
-        <div><span class="sw" style="background:#15274e"></span><b>Class period</b> Jul 23 to Oct 29, 2026</div>
+        <div><span class="sw" style="background:#15274e"></span><b data-v="a">Class period</b><b data-v="b">Covered dates</b> Jul 23 to Oct 29, 2026</div>
         <div><span class="sw" style="background:#9d2121"></span><b>Deadline</b> Jan 12, 2027</div>
         <div><span class="sw" style="background:#5b6f9b"></span><b>Today</b></div>
       </div>
@@ -466,22 +494,30 @@
   <div class="wrap">
     <div class="sec-head">
       <div class="k">The case</div>
-      <h2>What the complaint alleges</h2>
-      <p>The lawsuit claims Intel made false and misleading statements to investors during the class period.</p>
+      <h2 data-v="a">What the complaint alleges</h2>
+      <p data-v="a">The lawsuit claims Intel made false and misleading statements to investors during the class period.</p>
+      <h2 data-v="b">What the lawsuit says</h2>
+      <p data-v="b">Investors say Intel didn't give them the full picture during these dates.</p>
       <div class="diamond"><i></i></div>
     </div>
-    <div class="alleg">
+    <div data-v="a" class="alleg">
       <div><span class="n">1</span><p>Intel was more exposed to the slowdown in PC sales than it told investors.</p></div>
       <div><span class="n">2</span><p>Intel's partners were holding unsold inventory, which hurt its ability to raise prices.</p></div>
       <div><span class="n">3</span><p>Gains from AI demand were being offset by weakness in the PC market.</p></div>
       <div><span class="n">4</span><p>When the truth came out, investors who bought during the class period allegedly lost money.</p></div>
+    </div>
+<div class="alleg" data-v="b">
+      <div><span class="n">1</span><p>Intel was hit harder by falling PC sales than it told investors.</p></div>
+      <div><span class="n">2</span><p>Its partners were sitting on unsold Intel chips, which made it hard to raise prices.</p></div>
+      <div><span class="n">3</span><p>Growth from AI was being cancelled out by the weak PC market.</p></div>
+      <div><span class="n">4</span><p>When this came out, investors who bought during these dates allegedly lost money.</p></div>
     </div>
     <p class="note">These are allegations only. No court has ruled on them, and the class has not been certified.</p>
     <p class="sec-cta"><a href="#evaluate" class="btn-red">See if you qualify</a></p>
   </div>
 </section>
 
-<section id="lead-plaintiff" class="blk alt">
+<section data-v="a" id="lead-plaintiff" class="blk alt">
   <div class="wrap">
     <div class="sec-head">
       <div class="k">Lead plaintiff</div>
@@ -495,6 +531,26 @@
     <p class="sec-cta"><a href="#evaluate" class="btn-red">See if you qualify</a></p>
   </div>
 </section>
+<section id="how" class="blk alt" data-v="b">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">How it works</div>
+      <h2>What happens after you fill this out</h2>
+      <p>You can be part of the group without leading it.</p>
+      <div class="diamond"><i></i></div>
+    </div>
+    <div class="alleg how">
+      <div><span class="n">1</span><p>Tell us when you bought and roughly how much. It takes about 2 minutes.</p></div>
+      <div><span class="n">2</span><p>A member of the firm's case team reviews it for free, usually within 48 hours.</p></div>
+      <div><span class="n">3</span><p>They explain your options. You decide what to do, with no obligation.</p></div>
+    </div>
+    <div class="explain">
+      <b>What's a "lead plaintiff"?</b>
+      <p>The court picks one or a few investors, usually the ones who lost the most, to speak for everyone in the group. It's optional. You don't have to lead the case to share in any money that's recovered.</p>
+    </div>
+    <p class="sec-cta"><a href="#evaluate" class="btn-red">See if you qualify</a></p>
+  </div>
+</section>
 
 <section id="faq" class="blk">
   <div class="wrap">
@@ -503,20 +559,29 @@
       <h2>Common questions</h2>
       <div class="diamond"><i></i></div>
     </div>
-    <div class="faq">
+    <div data-v="a" class="faq">
       <details><summary>Does it cost anything to have my losses reviewed?</summary><p>No. The case review is free and confidential, and submitting your information doesn't obligate you to anything.</p></details>
       <details><summary>I already sold my shares. Can I still take part?</summary><p>Possibly. What matters is when you bought. If you purchased during the class period and lost money, the firm can review your situation whether you still hold the shares or not.</p></details>
       <details><summary>What if I do nothing?</summary><p>You may remain an absent class member. Serving as lead plaintiff is not required to take part in any recovery.</p></details>
       <details><summary>What documents will I need?</summary><p>Statements or trade confirmations showing your INTC purchases and sales. You can black out account numbers before sharing them.</p></details>
       <details><summary>Who is Schall, Brown &amp; Schwartz?</summary><p>A national shareholder rights litigation firm based in Los Angeles that represents investors around the world in securities class actions.</p></details>
     </div>
+<div class="faq" data-v="b">
+      <details><summary>Does this cost me anything?</summary><p>No. Checking is free and confidential, and there's nothing to pay up front. The firm works on contingency, so it's only paid if the case recovers money, with fees approved by the court.</p></details>
+      <details><summary>I already sold my shares. Does that matter?</summary><p>No, not necessarily. What matters is when you bought. If you bought between July 23 and October 29, 2026 and lost money, the firm can look at it whether you still own the shares or not.</p></details>
+      <details><summary>What if I do nothing?</summary><p>You'd usually still be part of the group without doing anything. You don't have to lead the case to share in a recovery.</p></details>
+      <details><summary>What will I need?</summary><p>Your brokerage statements or trade confirmations showing when you bought and sold Intel. You can black out account numbers first.</p></details>
+      <details><summary>Who is Schall, Brown &amp; Schwartz?</summary><p>A Los Angeles law firm that focuses only on cases like this one, where investors lost money in a public company's stock.</p></details>
+    </div>
   </div>
 </section>
 
 <section class="cta">
   <div class="wrap">
-    <h3>The deadline is January 12, 2027</h3>
-    <p>Find out if you qualify. It only takes a couple of minutes.</p>
+    <h3 data-v="a">The deadline is January 12, 2027</h3>
+    <p data-v="a">Find out if you qualify. It only takes a couple of minutes.</p>
+    <h3 data-v="b">Check before January 12, 2027</h3>
+    <p data-v="b">That's the deadline to ask the court to lead the case. Checking now keeps all your options open.</p>
     <div class="acts">
       <a href="#evaluate" class="btn-red">Start free review</a>
       <a href="tel:+13103013335" class="btn-outline" data-track="call_click">Call (310) 301-3335</a>
@@ -550,7 +615,7 @@
   var today = new Date(); today.setHours(0,0,0,0);
 
   var left = Math.ceil((d(C.deadline) - today) / DAY);
-  if (left > 0) document.getElementById('daysLeft').textContent = '· ' + left + (left === 1 ? ' day left' : ' days left');
+  if (left > 0) [].forEach.call(document.querySelectorAll('#daysLeft,[data-days]'), function(e){ e.textContent = '· ' + left + (left === 1 ? ' day left' : ' days left'); });
 
   (function(){
     var svg = document.getElementById('timeline'), NS='http://www.w3.org/2000/svg', F='Roboto, sans-serif';

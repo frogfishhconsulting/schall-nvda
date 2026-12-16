@@ -196,8 +196,8 @@ module.exports = async (req, res) => {
   }
 
   if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN) {
-    // Meta optimizes on Lead, so D tier (under $100K) is left out to keep it learning from bigger investors.
-    const events = s.lead_tier === 'D' ? [] : [metaEvent('Lead', record, s, req)];
+    // Only $500K+ (tier A/B) counts as a Lead for Meta, so it learns from the investors we want.
+    const events = (s.lead_tier === 'A' || s.lead_tier === 'B') ? [metaEvent('Lead', record, s, req)] : [];
     if (s.lead_tier === 'A' || s.lead_tier === 'B') events.push(metaEvent('QualifiedLead', record, s, req));
     const v = process.env.META_API_VERSION || 'v21.0';
     const body = { data: events };

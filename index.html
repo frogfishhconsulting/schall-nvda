@@ -829,10 +829,11 @@
         track('lead_submit', {lead_tier: lt, amount_bucket: sel.amount, value: res.value || 0, currency: 'USD', event_id: eventId,
           user_data: {email: payload.email, phone_number: payload.phone}});
         if (window.clarity){ clarity('event','lead_submit'); clarity('set','lead_tier', lt); }
-        // Meta optimizes on Lead: skip D tier (under $100K) so it learns from bigger investors. Mirrors api/lead.js.
-        if (window.fbq && lt !== 'D') fbq('track', 'Lead', {content_category: 'INTC', lead_tier: lt, value: res.value || 0, currency: 'USD'}, {eventID: eventId});
+        // Only $500K+ (tier A/B) counts as a Lead for Meta and Google. Mirrors api/lead.js.
+        var countsAsLead = lt === 'A' || lt === 'B';
+        if (window.fbq && countsAsLead) fbq('track', 'Lead', {content_category: 'INTC', lead_tier: lt, value: res.value || 0, currency: 'USD'}, {eventID: eventId});
         if (C.googleAdsId) gtag('set', 'user_data', {email: payload.email, phone_number: '+1' + String(payload.phone).replace(/\D/g,'').slice(-10)});
-        if (C.googleAdsId && C.googleAdsLeadLabel) gtag('event', 'conversion', {
+        if (countsAsLead && C.googleAdsId && C.googleAdsLeadLabel) gtag('event', 'conversion', {
           send_to: C.googleAdsId + '/' + C.googleAdsLeadLabel, value: res.value || 1, currency: 'USD', transaction_id: eventId});
         // Tier A/B also send a separate "qualified lead" signal, ready to optimize on once volume allows.
         // Meta: custom QualifiedLead (deduped with the server's CAPI QualifiedLead). Google: a secondary

@@ -168,7 +168,7 @@ function joinRows(leads, P) {
       windows: (l.purchase_window_labels || []).join(', '), outside: l.also_bought_outside_period,
       consent: !!l.consent?.sms_calls, channel: channelOf(l), utm: { s: l.utm_source, m: l.utm_medium, c: l.utm_campaign, t: l.utm_term, ct: l.utm_content },
       click: ['gclid', 'gbraid', 'wbraid', 'fbclid'].filter((k) => l[k]).join(', '), test: isTest(l), adKey: adspend.adKey(l), booking: l.booking || null, bookClick: l.book_click_at || null,
-      pdOk: !!l.pd?.ok, pdError: l.pd?.error || null, dealId, deal: d,
+      pdOk: !!l.pd?.ok, pdSkipped: l.pd?.skipped || null, pdError: l.pd?.error || null, dealId, deal: d,
       stage: st ? st.name : (d ? String(d.stage_id) : null), stageOrder: st ? (st.pipeline_id === 1 ? st.order : 100 + st.order) : 0,
       stageId: d ? d.stage_id : null, pipelineId: st ? st.pipeline_id : null, owner: d?.owner || '', dealStatus: d?.status || '',
       firstAt: f.first_at || null, firstBy: f.first_by || null, firstKind: f.first_kind || null, lastAt: f.last_at || null,
@@ -317,7 +317,7 @@ function viewLeads(rows, P, test) {
   h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Since last touch</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
   if (!live.length) h += `<tr><td colspan="21" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
-    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>${/^INTC \|/.test(r.deal.title || '') ? '' : `<div class="small muted" title="${esc(r.deal.title)}">renamed in Pipedrive</div>`}` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
+    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>${/^INTC \|/.test(r.deal.title || '') ? '' : `<div class="small muted" title="${esc(r.deal.title)}">renamed in Pipedrive</div>`}` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : r.pdSkipped ? `<span class="muted" title="Under $500K leads are not sent to Pipedrive">Not sent (under $500K)</span>` : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
     const tl = r.timeline.length ? `<details><summary>${r.touches}</summary><ul>${r.timeline.map((t) => `<li>${esc(fmtDT(t.at))} · ${esc(t.who || '?')} · ${esc(t.text)}</li>`).join('')}</ul></details>` : '0';
     const respMs = r.firstAt ? r.firstAt - r.created : Date.now() - r.created;
     const respCls = r.firstAt ? (respMs > 864e5 ? 'warn' : 'ok') : (r.priority && respMs > 4 * 36e5 ? 'bad' : 'warn');
@@ -621,7 +621,7 @@ function mockSessions() {
 function csv(rows) {
   const cols = ['received_pt', 'tier', 'priority', 'name', 'email', 'phone', 'invested', 'bought', 'consent', 'pipedrive_deal', 'stage', 'owner', 'first_touch_pt', 'first_touch_by', 'response_minutes', 'touches', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id', 'test'];
   const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-  return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : ''].map(q).join(','))).join('\n');
+  return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : r.pdSkipped ? 'not sent (under $500K)' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : ''].map(q).join(','))).join('\n');
 }
 
 

@@ -14,7 +14,7 @@ async function saveLead(record, pdRes) {
   try {
     if (!pd.redisCfg()) return;
     const id = record.lead_id || ('lead_' + Date.now());
-    const doc = { ...record, pd: { ok: !!pdRes?.ok, deal_id: pdRes?.deal_id || null, person_id: pdRes?.person_id || null, error: pdRes?.error || null, at: new Date().toISOString() } };
+    const doc = { ...record, pd: { ok: !!pdRes?.ok, deal_id: pdRes?.deal_id || null, person_id: pdRes?.person_id || null, error: pdRes?.error || null, skipped: pdRes?.skipped || null, at: new Date().toISOString() } };
     delete doc.consent_text_full;
     await pd.redis(['SET', 'lead:' + id, JSON.stringify(doc)]);
     await pd.redis(['ZADD', 'leads', String(Date.now()), id]);
@@ -205,7 +205,9 @@ module.exports = async (req, res) => {
     if (events.length) jobs.push(post(`https://graph.facebook.com/${v}/${process.env.META_PIXEL_ID}/events?access_token=${process.env.META_CAPI_TOKEN}`, body, 'meta_capi'));
   }
 
-  const pdJob = pushPipedrive(record, s);
+  // Only $500K+ (tier A/B) goes to Pipedrive. Under-$500K leads are still saved here and shown in /admin.
+  const toPipedrive = s.lead_tier === 'A' || s.lead_tier === 'B';
+  const pdJob = toPipedrive ? pushPipedrive(record, s) : Promise.resolve({ ok: false, skipped: 'under_500k' });
   jobs.push(pdJob);
 
   await Promise.all(jobs);

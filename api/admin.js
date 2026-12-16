@@ -307,13 +307,14 @@ function viewLeads(rows, P, test) {
   const live = rows.filter((r) => test || !r.test);
   const form = live.filter((r) => r.src === 'form');
   const synced = form.filter((r) => r.pdOk).length;
+  const pdForm = form.filter((r) => !r.pdSkipped); // under-$500K leads are deliberately not sent
   const acted = live.filter((r) => r.firstAt).length;
   const resp = median(live.filter((r) => r.firstAt).map((r) => r.firstAt - r.created));
   const waiting = live.filter((r) => !r.firstAt && r.dealStatus !== 'lost');
   const prio = live.filter((r) => r.priority);
   let h = `<h1>Leads</h1><div class="muted">Every intake submission, its score, and what happened to it in Schall's Pipedrive.</div>`;
   if (!P.connected) h += `<div class="note">Pipedrive is not connected, so stage and follow-up columns are empty.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${form.length}`, form.length - synced ? `<span class="bad">${form.length - synced} failed to sync</span>` : 'all synced')}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${live.filter((r) => r.bookClick || r.booking).length} of ${prio.length} priority leads clicked Book` : 'offered to $500K+ leads')}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${pdForm.length}`, (pdForm.length - synced ? `<span class="bad">${pdForm.length - synced} failed to sync</span>` : 'all $500K+ synced') + (form.length - pdForm.length ? ` · ${form.length - pdForm.length} under $500K not sent` : ''))}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${live.filter((r) => r.bookClick || r.booking).length} of ${prio.length} priority leads clicked Book` : 'offered to $500K+ leads')}</div>`;
   h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Since last touch</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
   if (!live.length) h += `<tr><td colspan="21" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {

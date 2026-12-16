@@ -28,11 +28,10 @@
     caseEnd: "2026-10-29",
     deadline: "2027-01-12",
     // Lead tiers by cost basis in the class period (USD). Mirrored server-side in api/lead.js.
-    tiers: [["A", 1000000], ["B", 500000], ["C", 100000], ["D", 0]],
+    tiers: [["A", 1000000], ["B", 500000], ["C", 0]],
     // Purchase-window and amount buckets. "min" is the conservative cost basis used for scoring.
     windows: [["2026-07","Jul 23 to 31"],["2026-08","August"],["2026-09","September"],["2026-10","Oct 1 to 29"],["outside","Other dates"]],
-    amounts: [["under_100k","Under $100K",0],["100k_250k","$100K to $250K",100000],["250k_500k","$250K to $500K",250000],
-              ["500k_1m","$500K to $1M",500000],["1m_5m","$1M to $5M",1000000],["over_5m","Over $5M",5000000]]
+    amounts: [["under_500k","Under $500K",0],["500k_1m","$500K to $1M",500000],["1m_plus","$1M or more",1000000]]
   };
   (function (c) {
     window.dataLayer = window.dataLayer || [];
@@ -137,7 +136,7 @@
   label.f{display:block;font-size:14px;font-weight:500;color:#3b4656;margin:0 0 16px}
   label.f input{display:block;width:100%;margin-top:6px;padding:13px 14px;border:1px solid #d5dbe5;border-radius:6px;font:inherit;font-size:16px;color:var(--ink);background:#fff}
   .chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}
-  .chips.amt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:26px}
+  .chips.amt{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:26px}
   .chip-btn{font:inherit;font-size:15px;color:var(--ink);background:#fff;border:1px solid #d5dbe5;border-radius:8px;padding:12px 16px;cursor:pointer;text-align:left;transition:border-color .15s,background .15s,color .15s}
   .chip-btn:hover{border-color:var(--steel)}
   .chip-btn.sel{background:var(--navy);border-color:var(--navy);color:#fff}
@@ -791,7 +790,7 @@
     });
   }
 
-  function tier(b){ for (var i=0;i<C.tiers.length;i++){ if (b >= C.tiers[i][1]) return C.tiers[i][0]; } return 'D'; }
+  function tier(b){ for (var i=0;i<C.tiers.length;i++){ if (b >= C.tiers[i][1]) return C.tiers[i][0]; } return 'C'; }
 
   form.addEventListener('submit', function(ev){
     ev.preventDefault();

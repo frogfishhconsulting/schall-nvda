@@ -194,12 +194,13 @@ module.exports = async (req, res) => {
   }
 
   if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN) {
-    const events = [metaEvent('Lead', record, s, req)];
+    // Meta optimizes on Lead, so D tier (under $100K) is left out to keep it learning from bigger investors.
+    const events = s.lead_tier === 'D' ? [] : [metaEvent('Lead', record, s, req)];
     if (s.lead_tier === 'A' || s.lead_tier === 'B') events.push(metaEvent('QualifiedLead', record, s, req));
     const v = process.env.META_API_VERSION || 'v21.0';
     const body = { data: events };
     if (process.env.META_TEST_EVENT_CODE) body.test_event_code = process.env.META_TEST_EVENT_CODE;
-    jobs.push(post(`https://graph.facebook.com/${v}/${process.env.META_PIXEL_ID}/events?access_token=${process.env.META_CAPI_TOKEN}`, body, 'meta_capi'));
+    if (events.length) jobs.push(post(`https://graph.facebook.com/${v}/${process.env.META_PIXEL_ID}/events?access_token=${process.env.META_CAPI_TOKEN}`, body, 'meta_capi'));
   }
 
   const pdJob = pushPipedrive(record, s);

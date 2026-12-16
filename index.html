@@ -312,7 +312,7 @@
   // Copy test: A = current page, B = plain English. Each visitor gets one version at random and keeps it
   // (cookie, 30 days). SPLIT_B is the share that sees B: set it to 0 to send everyone to A, 1 for everyone to B.
   // ?v=a or ?v=b previews a version without changing the visitor's assignment.
-  (function(){ var SPLIT_B = 0.5, v, m = /[?&]v=(a|b)\b/.exec(location.search);
+  (function(){ var SPLIT_B = 0, v, m = /[?&]v=(a|b)\b/.exec(location.search);
     if (m) v = m[1];
     else {
       try { v = (document.cookie.match(/(?:^|; )sbs_v=(a|b)(?:;|$)/) || [])[1]; } catch(e){}

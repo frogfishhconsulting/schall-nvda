@@ -448,14 +448,14 @@
             <label class="f">First name<input name="first_name" autocomplete="given-name" required></label>
             <label class="f">Last name<input name="last_name" autocomplete="family-name" required></label>
           </div>
-          <label class="f">Email<input name="email" type="email" autocomplete="email" required></label>
+          <label class="f"><span class="li-hide">Email</span><span data-li>Work email <span class="muted">(no Gmail, Yahoo, etc.)</span></span><input name="email" type="email" autocomplete="email" required></label>
           <div data-li class="row">
-            <label class="f">Investing as<select name="investor_type">
+            <label class="f">I hold INTC as<select name="investor_type">
               <option value="">Choose one</option>
-              <option value="individual">Individual</option>
-              <option value="family_office">Family office</option>
-              <option value="fund">Fund or institution</option>
-              <option value="advisor">Advisor, on behalf of clients</option>
+              <option value="individual">An individual investor</option>
+              <option value="family_office">A family office</option>
+              <option value="fund">A fund or institution</option>
+              <option value="advisor">An advisor, for my clients</option>
             </select></label>
             <label class="f">Firm or fund name <span class="muted">(required for funds, family offices and advisors)</span><input name="organization" autocomplete="organization"></label>
           </div>
@@ -883,8 +883,9 @@
     // Large-investor page: who they invest as is required; funds, family offices and advisors must name the firm.
     if (window.SBS_VARIANT === 'i') {
       var it = String(fd.get('investor_type') || '');
-      if (!it){ err.textContent = 'Please choose who you are investing as.'; return; }
+      if (!it){ err.textContent = 'Please choose how you hold INTC.'; return; }
       if (it !== 'individual' && !String(fd.get('organization') || '').trim()){ err.textContent = 'Please enter your firm or fund name.'; return; }
+      if (/@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|aol|icloud|me|mac|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal|bellsouth|cox|charter|optonline|earthlink)\./i.test(String(fd.get('email')))){ err.textContent = 'Please use your work email, not Gmail, Yahoo or similar. Prefer not to? Book a call or phone us instead.'; return; }
     }
 
     var basis = calc(), t = tier(basis);

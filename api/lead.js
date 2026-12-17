@@ -100,7 +100,7 @@ async function pushPipedrive(r, s) {
       content: `<b>INTC intake: Tier ${s.lead_tier}${s.priority ? ' (priority, booking link shown)' : ''}</b><br>` +
         `Amount invested in class period: <b>${s.amount_label}</b><br>` +
         `Bought: ${s.purchase_window_labels.join(', ') || 'n/a'}${s.also_bought_outside_period ? ' (also bought outside the class period)' : ''}<br>` +
-        (r.investor_type || r.organization ? `Investing as: ${[r.investor_type, r.organization].filter(Boolean).join(', ')}${r.email_unverified_org ? ' <b>(personal email, firm not verified)</b>' : ''}${r.variant === 'i' ? ' (large-investor page)' : ''}<br>` : '') +
+        (r.investor_type || r.organization ? `Holds INTC as: ${[r.investor_type, r.organization].filter(Boolean).join(', ')}${r.variant === 'i' ? ' (large-investor page)' : ''}<br>` : '') +
         `Source: ${src}<br>` +
         `Consent: SMS/calls ${r.consent?.sms_calls ? 'YES' : 'NO'}, email updates ${r.consent?.email_updates ? 'YES' : 'NO'} (captured ${r.consent?.captured_at || r.received_at}, IP ${r.consent?.ip || 'n/a'}, ${r.consent?.version || ''})<br>Lead ID: ${r.lead_id}`,
     });
@@ -156,10 +156,10 @@ module.exports = async (req, res) => {
   const INVESTOR_TYPES = { individual: 'Individual', family_office: 'Family office', fund: 'Fund or institution', advisor: 'Advisor, on behalf of clients' };
   lead.investor_type = INVESTOR_TYPES[lead.investor_type] ? lead.investor_type : '';
   lead.organization = String(lead.organization || '').slice(0, 120);
-  // Funds, family offices and advisors on a personal email domain are flagged (not blocked) for the case team.
-  const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|me|mac|proton|protonmail|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal)\./i;
-  lead.email_unverified_org = !!(lead.investor_type && lead.investor_type !== 'individual' && FREE_MAIL.test(String(lead.email)));
-  const whoLine = [INVESTOR_TYPES[lead.investor_type], lead.organization].filter(Boolean).join(', ') + (lead.email_unverified_org ? ' (personal email, not verified)' : '');
+  // Large-investor page requires a work email: personal mail domains are rejected.
+  const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|aol|icloud|me|mac|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal|bellsouth|cox|charter|optonline|earthlink)\./i;
+  if (lead.variant === 'i' && FREE_MAIL.test(String(lead.email))) return res.status(400).json({ ok: false, error: 'work_email_required' });
+  const whoLine = [INVESTOR_TYPES[lead.investor_type], lead.organization].filter(Boolean).join(', ');
   const s = score(lead);
   const record = {
     ...lead,
@@ -187,7 +187,7 @@ module.exports = async (req, res) => {
       `*Phone / email*\n${record.phone}  |  ${record.email}`,
       `*Tier*\n${s.lead_tier}  ·  ${s.amount_label} invested in the class period`,
       `*Bought*\n${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`,
-      ...(whoLine ? [`*Investing as*\n${whoLine}`] : []),
+      ...(whoLine ? [`*Holds INTC as*\n${whoLine}`] : []),
       `*Source*\n${src}`,
       `*OK to call/text*\n${record.consent?.sms_calls ? 'Yes' : 'No'}`,
       '<https://intc.schallfirm.com/admin|Open INTC admin>',
@@ -200,7 +200,7 @@ module.exports = async (req, res) => {
         f('Phone', record.phone), f('Email', record.email),
         f('Bought', `${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`), f('Source', src),
         f('OK to call/text', record.consent?.sms_calls ? 'Yes' : 'No'),
-        ...(whoLine ? [f('Investing as', whoLine)] : []),
+        ...(whoLine ? [f('Holds INTC as', whoLine)] : []),
       ] },
       { type: 'context', elements: [{ type: 'mrkdwn', text: '<https://intc.schallfirm.com/admin|Open INTC admin>' }] },
     ] }, 'slack'));

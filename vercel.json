@@ -2,6 +2,10 @@
   "cleanUrls": true,
   "rewrites": [
     {
+      "source": "/large-investors",
+      "destination": "/"
+    },
+    {
       "source": "/admin",
       "destination": "/api/admin?view=leads"
     },

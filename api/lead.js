@@ -100,6 +100,7 @@ async function pushPipedrive(r, s) {
       content: `<b>INTC intake: Tier ${s.lead_tier}${s.priority ? ' (priority, booking link shown)' : ''}</b><br>` +
         `Amount invested in class period: <b>${s.amount_label}</b><br>` +
         `Bought: ${s.purchase_window_labels.join(', ') || 'n/a'}${s.also_bought_outside_period ? ' (also bought outside the class period)' : ''}<br>` +
+        (r.investor_type || r.organization ? `Investing as: ${[r.investor_type, r.organization].filter(Boolean).join(', ')}${r.variant === 'i' ? ' (large-investor page)' : ''}<br>` : '') +
         `Source: ${src}<br>` +
         `Consent: SMS/calls ${r.consent?.sms_calls ? 'YES' : 'NO'}, email updates ${r.consent?.email_updates ? 'YES' : 'NO'} (captured ${r.consent?.captured_at || r.received_at}, IP ${r.consent?.ip || 'n/a'}, ${r.consent?.version || ''})<br>Lead ID: ${r.lead_id}`,
     });
@@ -150,7 +151,12 @@ module.exports = async (req, res) => {
   if (lead.company_website) return res.status(200).json({ ok: true }); // honeypot
   if (!lead.email || !lead.phone || !lead.first_name) return res.status(400).json({ ok: false, error: 'missing_fields' });
 
-  lead.variant = lead.variant === 'a' || lead.variant === 'b' ? lead.variant : '';
+  lead.variant = ['a', 'b', 'i'].includes(lead.variant) ? lead.variant : '';
+  // Large-investor page (/large-investors) extras.
+  const INVESTOR_TYPES = { individual: 'Individual', family_office: 'Family office', fund: 'Fund or institution', advisor: 'Advisor, on behalf of clients' };
+  lead.investor_type = INVESTOR_TYPES[lead.investor_type] ? lead.investor_type : '';
+  lead.organization = String(lead.organization || '').slice(0, 120);
+  const whoLine = [INVESTOR_TYPES[lead.investor_type], lead.organization].filter(Boolean).join(', ');
   const s = score(lead);
   const record = {
     ...lead,
@@ -178,6 +184,7 @@ module.exports = async (req, res) => {
       `*Phone / email*\n${record.phone}  |  ${record.email}`,
       `*Tier*\n${s.lead_tier}  ·  ${s.amount_label} invested in the class period`,
       `*Bought*\n${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`,
+      ...(whoLine ? [`*Investing as*\n${whoLine}`] : []),
       `*Source*\n${src}`,
       `*OK to call/text*\n${record.consent?.sms_calls ? 'Yes' : 'No'}`,
       '<https://intc.schallfirm.com/admin|Open INTC admin>',
@@ -190,6 +197,7 @@ module.exports = async (req, res) => {
         f('Phone', record.phone), f('Email', record.email),
         f('Bought', `${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`), f('Source', src),
         f('OK to call/text', record.consent?.sms_calls ? 'Yes' : 'No'),
+        ...(whoLine ? [f('Investing as', whoLine)] : []),
       ] },
       { type: 'context', elements: [{ type: 'mrkdwn', text: '<https://intc.schallfirm.com/admin|Open INTC admin>' }] },
     ] }, 'slack'));

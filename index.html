@@ -222,6 +222,16 @@
 
   /* --- Copy test (A/B) --- */
   html.vb [data-v="a"], html:not(.vb) [data-v="b"]{display:none !important}
+  /* --- Large-investor page (/large-investors) --- */
+  html:not(.vi) [data-li]{display:none !important}
+  html.vi .li-hide{display:none !important}
+  .li-points{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;max-width:1040px;margin:0 auto}
+  .li-points div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 22px 18px}
+  .li-points b{display:block;color:var(--navy);font-weight:500;font-size:18px;margin-bottom:8px}
+  .li-points p{margin:0;color:#4a5566;font-size:15.5px;line-height:1.6}
+  @media (max-width:960px){.li-points{grid-template-columns:1fr}}
+  .li-direct{margin:18px 0 0;font-size:15.5px;color:#4a5566}
+  .f select{width:100%;font:inherit;padding:12px 12px;border:1px solid #cfd6e2;border-radius:8px;background:#fff;margin-top:6px}
   .alleg.how{max-width:980px;grid-template-columns:repeat(3,1fr);gap:28px 36px}
   @media (max-width:960px){.alleg.how{grid-template-columns:1fr}}
   .explain{max-width:820px;margin:26px auto 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px}
@@ -313,11 +323,16 @@
 </style>
 <!-- Microsoft Clarity (project "Schall INTC"); recordings are tagged with the copy version (copy_variant) -->
 <script type="text/javascript">(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zs4s97gaxe");</script>
-<script>try { if (window.clarity) clarity('set', 'copy_variant', window.SBS_VARIANT === 'b' ? 'B plain English' : 'A current'); } catch(e){}</script>
+<script>try { if (window.clarity) clarity('set', 'copy_variant', window.SBS_VARIANT === 'b' ? 'B plain English' : window.SBS_VARIANT === 'i' ? 'Large investors' : 'A current'); } catch(e){}</script>
 <script>
   // Copy test: A = current page, B = plain English. Each visitor gets one version at random and keeps it
   // (cookie, 30 days). SPLIT_B is the share that sees B: set it to 0 to send everyone to A, 1 for everyone to B.
   // ?v=a or ?v=b previews a version without changing the visitor's assignment.
+  // Large-investor page: /large-investors (or ?v=i) shows version A plus the institutional / high-net-worth copy.
+  // It never touches the A/B cookie.
+  if (/^\/large-investors\/?$/.test(location.pathname) || /[?&]v=i\b/.test(location.search)) {
+    window.SBS_VARIANT = 'i'; document.documentElement.classList.add('vi');
+  } else
   (function(){ var SPLIT_B = 0, v, m = /[?&]v=(a|b)\b/.exec(location.search);
     if (m) v = m[1];
     else {
@@ -355,7 +370,21 @@
 <main>
 <section class="hero">
   <div class="wrap">
-    <div data-v="a" class="intro">
+    <div data-li class="intro">
+      <div class="kicker">For funds, family offices &amp; large INTC holders</div>
+      <h1>Large INTC losses? You may have the strongest claim to lead this case.</h1>
+      <p class="facts"><span>Class period <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Lead plaintiff deadline <b>Jan 12, 2027</b> <span class="sub" data-days></span></span></p>
+    </div>
+    <div data-li class="more">
+      <p class="lede">Under the federal securities laws, the court presumes the investor with the <strong>largest financial interest</strong> in the case is the most adequate lead plaintiff, if it can fairly represent the class. If you, your fund or your family office <strong>bought INTC between July 23 and October 29, 2026</strong>, find out where your losses stand before the deadline.</p>
+      <ul class="reassure">
+        <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Confidential review of your losses</li>
+        <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Speak directly with the firm's securities litigation team</li>
+        <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Contingency fee; the firm advances case costs</li>
+      </ul>
+      <p class="li-direct">Prefer to talk first? <a href="https://calendly.com/adam-schallfirm/30min?utm_source=intc_lp&amp;utm_campaign=large_investors" target="_blank" rel="noopener" data-track="li_book_click">Book a confidential call</a> or call <a href="tel:+13103013335" data-track="call_click">(310) 301-3335</a>.</p>
+    </div>
+    <div data-v="a" class="intro li-hide">
       <div class="kicker">Intel Corporation &middot; NASDAQ: INTC</div>
       <h1>Did you lose money on Intel (INTC) stock? You may be able to lead this case.</h1>
       <p class="facts"><span>Class period <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Lead plaintiff deadline <b>Jan 12, 2027</b> <span class="sub" id="daysLeft"></span></span></p>
@@ -365,7 +394,7 @@
       <h1>Lost money on Intel stock? You may be able to get some of it back.</h1>
       <p class="facts"><span>Covers shares bought <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Key deadline <b>Jan 12, 2027</b> <span class="sub" data-days></span></span></p>
     </div>
-    <div data-v="a" class="more">
+    <div data-v="a" class="more li-hide">
       <p class="lede">A securities class action has been filed against Intel (INTC). If you <strong>bought INTC between July 23 and October 29, 2026</strong>, our team will review your losses for free.</p>
       <ul class="reassure">
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Free, confidential review</li>
@@ -384,8 +413,10 @@
 
     <div class="card" id="evaluate">
       <div class="card-head">
-        <h2>See if you qualify</h2>
-        <p>Three quick questions.</p>
+        <h2 class="li-hide">See if you qualify</h2>
+        <p class="li-hide">Three quick questions.</p>
+        <h2 data-li>Request a confidential review</h2>
+        <p data-li>Three quick questions. Reviewed by the firm's securities litigation team.</p>
       </div>
       <div class="progress"><i id="bar"></i></div>
       <form id="intake" novalidate>
@@ -418,6 +449,16 @@
             <label class="f">Last name<input name="last_name" autocomplete="family-name" required></label>
           </div>
           <label class="f">Email<input name="email" type="email" autocomplete="email" required></label>
+          <div data-li class="row">
+            <label class="f">Investing as<select name="investor_type">
+              <option value="">Choose one</option>
+              <option value="individual">Individual</option>
+              <option value="family_office">Family office</option>
+              <option value="fund">Fund or institution</option>
+              <option value="advisor">Advisor, on behalf of clients</option>
+            </select></label>
+            <label class="f">Firm or fund name <span class="muted">(optional)</span><input name="organization" autocomplete="organization"></label>
+          </div>
           <label class="f">Phone<input name="phone" type="tel" autocomplete="tel" required></label>
           <label class="consent"><input type="checkbox" name="contact_consent">
             <span id="consentText">Yes, Schall, Brown &amp; Schwartz LLP may call, text (including by automated means) and email me about this case. Not required to submit. Msg &amp; data rates may apply; reply STOP to opt out.</span>
@@ -450,6 +491,22 @@
         </div>
       </form>
     </div>
+  </div>
+</section>
+
+<section data-li id="why-lead" class="blk alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">Lead plaintiff</div>
+      <h2>Why the largest investor matters</h2>
+      <div class="diamond"><i></i></div>
+    </div>
+    <div class="li-points">
+      <div><b>Largest loss, strongest claim</b><p>Courts presume the investor with the largest financial interest who can fairly represent the class is the most adequate lead plaintiff. Large holders are often best placed to be appointed.</p></div>
+      <div><b>A say in how the case is run</b><p>The lead plaintiff selects lead counsel, subject to court approval, and oversees the case and any settlement on behalf of all investors.</p></div>
+      <div><b>Confidential, on your terms</b><p>The review of your losses is confidential, and nothing is filed on your behalf unless you decide to go ahead. You can still share in any recovery without leading the case.</p></div>
+    </div>
+    <p class="sec-cta"><a href="#evaluate" class="btn-red">Request a confidential review</a></p>
   </div>
 </section>
 
@@ -840,7 +897,9 @@
         captured_at: new Date().toISOString()
       },
       fbp: cookie('_fbp'), fbc: cookie('_fbc') || (attr.fbclid ? 'fb.1.' + Date.now() + '.' + attr.fbclid : ''),
-      page_url: location.href, submitted_at: new Date().toISOString(), variant: window.SBS_VARIANT || ''
+      page_url: location.href, submitted_at: new Date().toISOString(), variant: window.SBS_VARIANT || '',
+      investor_type: window.SBS_VARIANT === 'i' ? String(fd.get('investor_type') || '') : '',
+      organization: window.SBS_VARIANT === 'i' ? String(fd.get('organization') || '').trim().slice(0, 120) : ''
     }, attr);
 
     var btn = document.getElementById('submitBtn'); btn.disabled = true; btn.textContent = 'Submitting...';

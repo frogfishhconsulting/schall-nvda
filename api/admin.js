@@ -14,7 +14,7 @@ const calendly = require('../lib/calendly');
 
 const TZ = 'America/Los_Angeles';
 const NAVY = '#15274e', RED = '#9d2121', GRN = '#0a7d4f', AMB = '#b25e00', MUT = '#8a93a3', INK = '#1f2937';
-const TIER_LABEL = { A: '$1M+', B: '$500K to $1M', C: 'Under $500K', D: 'Under $100K (old form)' };
+const TIER_LABEL = { A: '$1M+', B: '$500K to $1M', C: '$250K to $500K', D: 'Under $250K' };
 
 // Pipedrive stages, in the order a case moves (ids from the firm's "Ongoing Cases" pipeline).
 // Milestones drive the funnel; unknown stages still show, by Pipedrive order.
@@ -494,7 +494,7 @@ function mockCalls(leads) {
 
 /* ---------------- landing page metrics (/admin/landing) ---------------- */
 // Visit snapshots written by /api/track. See that file for what is stored.
-const AMOUNT_LABEL = { under_500k: 'Under $500K', '1m_plus': '$1M or more', under_100k: 'Under $100K', '100k_250k': '$100K to $250K', '250k_500k': '$250K to $500K', '500k_1m': '$500K to $1M', '1m_5m': '$1M to $5M', over_5m: 'Over $5M' };
+const AMOUNT_LABEL = { under_250k: 'Under $250K', under_500k: 'Under $500K', '1m_plus': '$1M or more', under_100k: 'Under $100K', '100k_250k': '$100K to $250K', '250k_500k': '$250K to $500K', '500k_1m': '$500K to $1M', '1m_5m': '$1M to $5M', over_5m: 'Over $5M' };
 const WINDOW_LABEL = { '2026-07': 'Jul 23 to 31', '2026-08': 'August', '2026-09': 'September', '2026-10': 'Oct 1 to 29', outside: 'Other dates' };
 const ABANDON_AFTER = 30 * 60000; // no activity for 30 min and not submitted
 
@@ -632,7 +632,7 @@ function mockData() {
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const FN = ['Michael', 'Linda', 'Robert', 'Susan', 'David', 'Karen', 'James', 'Patricia', 'Richard', 'Nancy', 'Thomas', 'Barbara', 'Steven', 'Elaine', 'Mark', 'Diane', 'Paul', 'Carol', 'Gary', 'Janet', 'Howard', 'Ruth', 'Kenneth', 'Gail', 'Alan', 'Joan', 'Martin', 'Ellen'];
   const LN = ['Whitaker', 'Okafor', 'Lindqvist', 'Brennan', 'Castellano', 'Hargrove', 'Nakamura', 'Feldman', 'Abernathy', 'Rosales', 'Pemberton', 'Kowalski', 'Delacroix', 'Sorensen', 'Iyer', 'Gallagher', 'Moreau', 'Thibodeaux', 'Vasquez', 'Holloway'];
-  const AMT = [['under_500k', 'Under $500K', 0, 'C'], ['500k_1m', '$500K to $1M', 500000, 'B'], ['1m_plus', '$1M or more', 1000000, 'A']];
+  const AMT = [['under_250k', 'Under $250K', 0, 'D'], ['250k_500k', '$250K to $500K', 250000, 'C'], ['500k_1m', '$500K to $1M', 500000, 'B'], ['1m_plus', '$1M or more', 1000000, 'A']];
   const AMTW = [0.70, 0.18, 0.12];
   const WIN = ['Jul 23 to 31', 'August', 'September', 'Oct 1 to 29'];
   const ADS = { google: ['1 · Intel lawsuit (core)', '2 · Lead plaintiff / deadline', '3 · Securities fraud / losses', '4 · Lawyer / attorney'], meta: ['video_a', 'video_b', 'video_c', 'static_500k', 'static_crash', 'static_paper', 'static_deadline'] };

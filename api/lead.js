@@ -31,20 +31,20 @@ async function saveLead(record, pdRes) {
 const CASE = { ticker: 'INTC', start: '2026-07-23', end: '2026-10-29' };
 
 // Tier thresholds on cost basis in the class period (USD). Keep in sync with index.html.
-const TIERS = [['A', 1000000], ['B', 500000], ['C', 0]];
+const TIERS = [['A', 1000000], ['B', 500000], ['C', 250000], ['D', 0]];
 // Value sent to ad platforms per tier, so bidding favors bigger investors. Relative weights, not dollars owed.
 const TIER_VALUE = { A: 1000, B: 400, C: 100, D: 10 };
 // Leads at or above this class-period cost basis get the priority booking link.
 const PRIORITY_MIN = 500000;
 
 const sha = (v) => crypto.createHash('sha256').update(String(v).trim().toLowerCase()).digest('hex');
-const tierFor = (basis) => (TIERS.find(([, min]) => basis >= min) || ['C'])[0];
+const tierFor = (basis) => (TIERS.find(([, min]) => basis >= min) || ['D'])[0];
 
 // Buckets mirror index.html. "min" is the conservative cost basis used for scoring.
 const WINDOWS = { '2026-07': 'Jul 23 to 31', '2026-08': 'August', '2026-09': 'September', '2026-10': 'Oct 1 to 29', outside: 'Other dates' };
-// Current form: under_500k (C), 500k_1m (B), 1m_plus (A). Older buckets kept so earlier leads still score.
+// Current form: under_250k (D), 250k_500k (C), 500k_1m (B), 1m_plus (A). Older buckets kept so earlier leads still score.
 const AMOUNTS = {
-  under_500k: ['Under $500K', 0], '500k_1m': ['$500K to $1M', 500000], '1m_plus': ['$1M or more', 1000000],
+  under_250k: ['Under $250K', 0], under_500k: ['Under $500K', 0], '500k_1m': ['$500K to $1M', 500000], '1m_plus': ['$1M or more', 1000000],
   under_100k: ['Under $100K', 0], '100k_250k': ['$100K to $250K', 100000], '250k_500k': ['$250K to $500K', 250000],
   '1m_5m': ['$1M to $5M', 1000000], over_5m: ['Over $5M', 5000000],
 };
@@ -52,7 +52,7 @@ const AMOUNTS = {
 function score(lead) {
   const windows = (Array.isArray(lead.purchase_windows) ? lead.purchase_windows : []).filter((w) => WINDOWS[w]);
   const inPeriod = windows.filter((w) => w !== 'outside');
-  const amt = AMOUNTS[lead.amount_bucket] || AMOUNTS.under_500k;
+  const amt = AMOUNTS[lead.amount_bucket] || AMOUNTS.under_250k;
   const basis = inPeriod.length ? amt[1] : 0;
   const tier = tierFor(basis);
   return {

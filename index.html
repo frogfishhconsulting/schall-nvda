@@ -28,10 +28,10 @@
     caseEnd: "2026-10-29",
     deadline: "2027-01-12",
     // Lead tiers by cost basis in the class period (USD). Mirrored server-side in api/lead.js.
-    tiers: [["A", 1000000], ["B", 500000], ["C", 0]],
+    tiers: [["A", 1000000], ["B", 500000], ["C", 250000], ["D", 0]],
     // Purchase-window and amount buckets. "min" is the conservative cost basis used for scoring.
     windows: [["2026-07","Jul 23 to 31"],["2026-08","August"],["2026-09","September"],["2026-10","Oct 1 to 29"],["outside","Other dates"]],
-    amounts: [["under_500k","Under $500K",0],["500k_1m","$500K to $1M",500000],["1m_plus","$1M or more",1000000]]
+    amounts: [["under_250k","Under $250K",0],["250k_500k","$250K to $500K",250000],["500k_1m","$500K to $1M",500000],["1m_plus","$1M or more",1000000]]
   };
   (function (c) {
     window.dataLayer = window.dataLayer || [];
@@ -812,7 +812,7 @@
     });
   }
 
-  function tier(b){ for (var i=0;i<C.tiers.length;i++){ if (b >= C.tiers[i][1]) return C.tiers[i][0]; } return 'C'; }
+  function tier(b){ for (var i=0;i<C.tiers.length;i++){ if (b >= C.tiers[i][1]) return C.tiers[i][0]; } return 'D'; }
 
   form.addEventListener('submit', function(ev){
     ev.preventDefault();

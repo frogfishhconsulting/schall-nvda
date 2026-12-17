@@ -240,6 +240,13 @@
   .person b{display:block;font-size:18px;font-weight:500;color:var(--navy)}
   .person .role{display:block;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--steel);margin:2px 0 8px}
   .person p{margin:0;font-size:15px;color:#4a5566;line-height:1.55}
+  .person p+p{margin-top:10px}
+  .person details.bio-more,.person details.bio-more:first-of-type{border:0;padding:0;margin-top:10px}
+  .person .bio-more summary{font-size:14px;font-weight:500;color:var(--navy);justify-content:flex-start;gap:8px}
+  .person .bio-more summary:after{font-size:18px}
+  .person .bio-more p{margin:10px 0 0;font-size:15px;color:#4a5566;font-weight:400;line-height:1.55}
+  .person .bio-more a{color:var(--navy)}
+  @media (max-width:600px){.person{flex-direction:column;gap:12px}.person img{width:80px;height:80px}}
   .fees{max-width:980px;margin:22px auto 0;background:#f3f7f4;border:1px solid #d6e7dc;border-radius:10px;padding:14px 18px;font-size:15.5px;color:#2f4b3a;text-align:center}
   @media (max-width:960px){.results{grid-template-columns:1fr 1fr}.people{grid-template-columns:1fr}.results b{font-size:26px}}
   /* --- CRO v2 --- */
@@ -465,12 +472,27 @@
       <div class="person">
         <img src="/assets/team/brian-schall.png" alt="Brian Schall" width="96" height="96" loading="lazy">
         <div><b>Brian Schall</b><span class="role">Founding Partner</span>
-        <p>Has played a central role in recovering hundreds of millions of dollars for investors. J.D., McGeorge School of Law.</p></div>
+        <p>Brian Schall is a founding partner of Schall Brown &amp; Schwartz LLP, where he represents institutional and individual investors in complex securities litigation and shareholder matters. Throughout his career, Brian has been dedicated to protecting investor rights and holding public companies and corporate fiduciaries accountable.</p>
+        <p>Brian has played a pivotal role in recovering hundreds of millions of dollars for investors through securities fraud and shareholder litigation, including significant recoveries in some of the nation&rsquo;s most high-profile cases.</p>
+        <details class="bio-more"><summary>Read full bio</summary>
+          <p>Before co-founding Schall Brown &amp; Schwartz LLP, Brian founded the Schall Law Firm, where he helped build one of the country&rsquo;s leading shareholder litigation practices.</p>
+          <p>Brian began his legal career serving as a law clerk at American Funds, one of the world&rsquo;s largest asset managers, and at Beach Point Capital Management, a multi-billion-dollar investment firm, where he advised on regulatory compliance with a focus on the Dodd-Frank Act and complex derivatives.</p>
+          <p>Drawing on his experience in both private practice and the investment management industry, Brian brings a practical understanding of the challenges facing institutional investors and fiduciaries.</p>
+          <p><b style="display:inline;font-size:inherit">Education:</b> McGeorge School of Law, University of the Pacific, J.D.; University of California, Riverside, B.A.</p>
+          <p><a href="https://schallfirm.com/attorney/brian-schall/" target="_blank" rel="noopener">Brian Schall at schallfirm.com</a></p>
+        </details></div>
       </div>
       <div class="person">
         <img src="/assets/team/andrew-brown.jpg" alt="Andrew J. Brown" width="96" height="96" loading="lazy">
-        <div><b>Andrew J. Brown</b><span class="role">Partner, Head of Litigation</span>
-        <p>Lead trial counsel on the $140 million jury verdict in Bultemeyer v. CenturyLink. Trial lawyer since 1992.</p></div>
+        <div><b>Andrew J. Brown</b><span class="role">Head of Litigation</span>
+        <p>Andrew Brown spent 18 years at the largest plaintiffs&rsquo; firm in the country, representing institutional investors and individuals in hundreds of securities class actions and shareholder derivative cases. A trial lawyer since starting his career as a Deputy Public Defender in 1992, he and his litigation teams have recovered billions of dollars and achieved ground-breaking corporate governance reforms for clients and class members.</p>
+        <p>As lead trial counsel, in 2024 he obtained a jury verdict of more than $140 million on behalf of his client and the class in <i>Bultemeyer v. CenturyLink Inc.</i> (D. Ariz. 2024).</p>
+        <details class="bio-more"><summary>Read full bio</summary>
+          <p>His cases have drawn national attention and been reported in publications such as the Wall Street Journal, and he has appeared on television programs such as Fox Business News.</p>
+          <p>He is admitted to the California Bar and various federal courts throughout the country, including all four District Courts of California and the Ninth Circuit Court of Appeals.</p>
+          <p><b style="display:inline;font-size:inherit">Education:</b> University of California, College of Law, San Francisco (formerly UC Hastings), J.D. 1992; University of Chicago, B.A. 1988.</p>
+          <p><a href="https://schallfirm.com/attorney/andrew-brown/" target="_blank" rel="noopener">Andrew J. Brown at schallfirm.com</a></p>
+        </details></div>
       </div>
     </div>
     <div class="fees"><b>No upfront fees.</b> The firm represents investors on a contingency fee basis and advances the costs of the case.</div>

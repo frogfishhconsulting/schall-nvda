@@ -457,7 +457,7 @@
               <option value="fund">Fund or institution</option>
               <option value="advisor">Advisor, on behalf of clients</option>
             </select></label>
-            <label class="f">Firm or fund name <span class="muted">(optional)</span><input name="organization" autocomplete="organization"></label>
+            <label class="f">Firm or fund name <span class="muted">(required for funds, family offices and advisors)</span><input name="organization" autocomplete="organization"></label>
           </div>
           <label class="f">Phone<input name="phone" type="tel" autocomplete="tel" required></label>
           <label class="consent"><input type="checkbox" name="contact_consent">
@@ -880,6 +880,12 @@
     for (var i=0;i<req.length;i++){ if (!String(fd.get(req[i])||'').trim()){ err.textContent = 'Please fill in your name, email, and phone.'; return; } }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fd.get('email'))){ err.textContent = 'Please enter a valid email address.'; return; }
     if (String(fd.get('phone')).replace(/\D/g,'').length < 10){ err.textContent = 'Please enter a valid phone number.'; return; }
+    // Large-investor page: who they invest as is required; funds, family offices and advisors must name the firm.
+    if (window.SBS_VARIANT === 'i') {
+      var it = String(fd.get('investor_type') || '');
+      if (!it){ err.textContent = 'Please choose who you are investing as.'; return; }
+      if (it !== 'individual' && !String(fd.get('organization') || '').trim()){ err.textContent = 'Please enter your firm or fund name.'; return; }
+    }
 
     var basis = calc(), t = tier(basis);
     var eventId = 'lead_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);

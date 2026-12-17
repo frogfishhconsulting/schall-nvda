@@ -156,9 +156,9 @@ module.exports = async (req, res) => {
   const INVESTOR_TYPES = { individual: 'Individual', family_office: 'Family office', fund: 'Fund or institution', advisor: 'Advisor, on behalf of clients' };
   lead.investor_type = INVESTOR_TYPES[lead.investor_type] ? lead.investor_type : '';
   lead.organization = String(lead.organization || '').slice(0, 120);
-  // Large-investor page requires a work email: personal mail domains are rejected.
+  // Large-investor page: funds, family offices and advisors must use a work email (individuals may use personal email).
   const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|aol|icloud|me|mac|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal|bellsouth|cox|charter|optonline|earthlink)\./i;
-  if (lead.variant === 'i' && FREE_MAIL.test(String(lead.email))) return res.status(400).json({ ok: false, error: 'work_email_required' });
+  if (lead.variant === 'i' && lead.investor_type !== 'individual' && FREE_MAIL.test(String(lead.email))) return res.status(400).json({ ok: false, error: 'work_email_required' });
   const whoLine = [INVESTOR_TYPES[lead.investor_type], lead.organization].filter(Boolean).join(', ');
   const s = score(lead);
   const record = {

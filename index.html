@@ -448,7 +448,7 @@
             <label class="f">First name<input name="first_name" autocomplete="given-name" required></label>
             <label class="f">Last name<input name="last_name" autocomplete="family-name" required></label>
           </div>
-          <label class="f"><span class="li-hide">Email</span><span data-li>Work email <span class="muted">(no Gmail, Yahoo, etc.)</span></span><input name="email" type="email" autocomplete="email" required></label>
+          <label class="f"><span class="li-hide">Email</span><span data-li>Email <span class="muted">(work email required for funds, family offices and advisors)</span></span><input name="email" type="email" autocomplete="email" required></label>
           <div data-li class="row">
             <label class="f">I hold INTC as<select name="investor_type">
               <option value="">Choose one</option>
@@ -885,7 +885,7 @@
       var it = String(fd.get('investor_type') || '');
       if (!it){ err.textContent = 'Please choose how you hold INTC.'; return; }
       if (it !== 'individual' && !String(fd.get('organization') || '').trim()){ err.textContent = 'Please enter your firm or fund name.'; return; }
-      if (/@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|aol|icloud|me|mac|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal|bellsouth|cox|charter|optonline|earthlink)\./i.test(String(fd.get('email')))){ err.textContent = 'Please use your work email, not Gmail, Yahoo or similar. Prefer not to? Book a call or phone us instead.'; return; }
+      if (it !== 'individual' && /@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|aol|icloud|me|mac|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal|bellsouth|cox|charter|optonline|earthlink)\./i.test(String(fd.get('email')))){ err.textContent = 'For funds, family offices and advisors, please use your work email, not Gmail, Yahoo or similar. Prefer not to? Book a call or phone us instead.'; return; }
     }
 
     var basis = calc(), t = tier(basis);

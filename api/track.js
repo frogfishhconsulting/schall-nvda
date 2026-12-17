@@ -15,6 +15,7 @@ const SID = /^[a-z0-9]{8,40}$/i;
 const STAGES = ['started', 'step2', 'typed', 'submitted'];
 const ATTR = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 const CLICK = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid'];
+const CLICKS = ['call_click', 'li_book_click']; // tracked link clicks (data-track on the page)
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|uptime|facebookexternalhit|adsbot/i;
 
 const str = (v, n) => (v == null ? '' : String(v).slice(0, n)).trim();
@@ -33,7 +34,8 @@ function clean(b) {
   out.consent = !!b.consent;
   out.test = !!b.test;
   out.mobile = !!b.mobile;
-  out.variant = b.variant === 'a' || b.variant === 'b' ? b.variant : '';
+  out.variant = ['a', 'b', 'i'].includes(b.variant) ? b.variant : ''; // i = large-investor page (/large-investors)
+  out.clicks = Array.isArray(b.clicks) ? b.clicks.filter((k) => CLICKS.includes(k)) : [];
   const c = b.contact || {};
   out.contact = { first_name: str(c.first_name, 60), last_name: str(c.last_name, 60), email: str(c.email, 120), phone: str(c.phone, 30) };
   return out;
@@ -54,6 +56,7 @@ function merge(prev, s, now, extra = {}) {
   d.test = d.test || s.test || !!d.internal;
   d.mobile = d.mobile || s.mobile;
   if (s.variant && !d.variant) d.variant = s.variant;
+  if (s.clicks.length) { d.clicks = d.clicks || {}; s.clicks.forEach((k) => { d.clicks[k] = true; }); }
   if (d.submitted) delete d.contact; // the real lead record has it; no second copy
   else {
     d.contact = d.contact || {};

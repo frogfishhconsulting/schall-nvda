@@ -952,14 +952,14 @@
   if (!sid || !/^[a-z0-9]{8,40}$/.test(sid)) { sid = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).replace(/[^a-z0-9]/g, ''); try { sessionStorage.setItem('sbs_sid', sid); } catch(e){} }
   var attr = {}; try { attr = JSON.parse(sessionStorage.getItem('sbs_attr') || '{}'); } catch(e){}
   var form = document.getElementById('intake'); if (!form) return;
-  var st = { started: false, step2: false, typed: false, submitted: false, block: '', scroll: 0 };
+  var st = { started: false, step2: false, typed: false, submitted: false, block: '', scroll: 0, clicks: {} };
   var visMs = 0, visSince = document.visibilityState === 'visible' ? Date.now() : 0;
   function timeMs(){ return visMs + (visSince ? Date.now() - visSince : 0); }
   function f(n){ var el = form.elements[n]; return el ? String(el.value || '').trim() : ''; }
   function labelsSel(id, list){ var out = []; document.querySelectorAll('#' + id + ' .chip-btn.sel').forEach(function(b){ list.forEach(function(x){ if (x[1] === b.textContent) out.push(x[0]); }); }); return out; }
   function snapshot(){
     return { sid: sid, attr: attr, variant: window.SBS_VARIANT || '', started: st.started, step2: st.step2, typed: st.typed, submitted: st.submitted, block: st.block,
-      time_ms: timeMs(), scroll: st.scroll, amount: labelsSel('amounts', C.amounts || [])[0] || '', windows: labelsSel('windows', C.windows || []),
+      time_ms: timeMs(), scroll: st.scroll, clicks: Object.keys(st.clicks), amount: labelsSel('amounts', C.amounts || [])[0] || '', windows: labelsSel('windows', C.windows || []),
       consent: !!(form.elements.contact_consent && form.elements.contact_consent.checked), hp: !!f('company_website'),
       mobile: !!(window.matchMedia && matchMedia('(pointer:coarse)').matches),
       test: forced || /test|frogfish/i.test(String(attr.utm_source || '') + String(attr.utm_medium || '')),
@@ -972,6 +972,7 @@
   } catch(e){} }
 
   function start(){ if (!st.started){ st.started = true; send(); } }
+  document.querySelectorAll('[data-track]').forEach(function(a){ a.addEventListener('click', function(){ var k = a.getAttribute('data-track'); if (!st.clicks[k]){ st.clicks[k] = true; send(); } }); });
   ['focusin', 'click', 'input'].forEach(function(t){ form.addEventListener(t, start, true); });
   form.addEventListener('input', function(e){ var n = e.target && e.target.name; if (/^(first_name|last_name|email|phone)$/.test(n || '') && !st.typed){ st.typed = true; } }, true);
   form.addEventListener('change', function(e){ var n = e.target && e.target.name; if (/^(first_name|last_name|email|phone|contact_consent)$/.test(n || '')) send(); }, true);

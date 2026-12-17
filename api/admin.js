@@ -150,6 +150,11 @@ async function loadSpend() {
   try { const v = await pd.redis(['GET', 'admin:spend']); return v ? JSON.parse(v) : {}; } catch (e) { return {}; }
 }
 
+// Which landing page a lead or visit came from. variant 'i' = /large-investors; a/b (or none, before the copy test) = main page.
+const PAGES = [['main', 'Main page'], ['li', 'Large-investor page']];
+const pageOf = (v) => (v === 'i' ? 'li' : 'main');
+const INV_LABEL = { individual: 'Individual', family_office: 'Family office', fund: 'Fund or institution', advisor: 'Advisor' };
+
 // One row per lead (and per CRM-only INTC deal), everything the views need.
 function joinRows(leads, P) {
   const byDeal = {};
@@ -164,6 +169,7 @@ function joinRows(leads, P) {
     const st = d ? P.stages[d.stage_id] : null;
     return {
       src: 'form', id: l.lead_id, created, name: `${l.first_name || ''} ${l.last_name || ''}`.trim(), email: l.email, phone: l.phone,
+      page: pageOf(l.variant), investorType: l.investor_type || '', org: l.organization || '',
       tier: l.lead_tier, priority: !!l.priority, value: l.value, basis: l.est_cost_basis_min || 0, amount: l.amount_label,
       windows: (l.purchase_window_labels || []).join(', '), outside: l.also_bought_outside_period,
       consent: !!l.consent?.sms_calls, channel: channelOf(l), utm: { s: l.utm_source, m: l.utm_medium, c: l.utm_campaign, t: l.utm_term, ct: l.utm_content },
@@ -303,7 +309,17 @@ function bookingCell(r) {
   const when = b.start_time ? `for ${esc(fmtDT(b.start_time))}` : `booked ${esc(fmtDT(b.at))}`;
   return `<span class="ok">✓ Call</span> <span class="small muted">${when}${b.verified ? '' : ' · unverified'}</span>`;
 }
-function viewLeads(rows, P, test) {
+function viewLeads(rows, P, test, adRows = []) {
+  // Ad platform campaign names per ad key (from the spend sync). One ad tag can map to more than one campaign
+  // when campaigns share a creative (e.g. the Meta No SAC test reuses the main campaign's ads); we show all of them.
+  const campsBy = {};
+  adRows.forEach((x) => { if (x.key && x.camp) (campsBy[x.key] = campsBy[x.key] || new Set()).add(x.camp); });
+  const campCell = (r) => {
+    const names = r.adKey && campsBy[r.adKey] ? [...campsBy[r.adKey]] : [];
+    const short = (n) => n.replace(/^(Meta|Google)\s*·\s*/, '');
+    if (!names.length) return esc(r.utm.c || '–');
+    return `${names.map((n) => esc(short(n))).join('<br><span class="small warn">or</span> ')}${names.length > 1 ? '<div class="small warn" title="These campaigns share the same ad, so the link tag cannot say which one sent this lead. Meta Ads Manager shows its own per-campaign lead count.">ad shared by ' + names.length + ' campaigns</div>' : ''}<div class="small muted">${esc(r.utm.c || '')}</div>`;
+  };
   const live = rows.filter((r) => test || !r.test);
   const form = live.filter((r) => r.src === 'form');
   const synced = form.filter((r) => r.pdOk).length;
@@ -323,10 +339,10 @@ function viewLeads(rows, P, test) {
     const respMs = r.firstAt ? r.firstAt - r.created : Date.now() - r.created;
     const respCls = r.firstAt ? (respMs > 864e5 ? 'warn' : 'ok') : (r.priority && respMs > 4 * 36e5 ? 'bad' : 'warn');
     h += `<tr class="${r.test ? 'test' : ''}"><td>${esc(fmtDT(r.created))}${r.test ? ' <span class="small warn">TEST</span>' : ''}</td><td>${tierPill(r.tier)}${r.priority ? ' <span title="Shown the booking link">★</span>' : ''}</td>
-<td><b>${esc(r.name)}</b></td><td>${esc(r.phone || '')}</td><td>${esc(r.email || '')}</td><td>${esc(r.amount || '')}</td><td>${esc(r.windows)}${r.outside ? ' <span class="small muted">(+ outside)</span>' : ''}</td>
+<td><b>${esc(r.name)}</b>${r.page === 'li' ? `<div class="small muted">Large-investor page${r.investorType || r.org ? ' · ' + esc([INV_LABEL[r.investorType], r.org].filter(Boolean).join(', ')) : ''}</div>` : ''}</td><td>${esc(r.phone || '')}</td><td>${esc(r.email || '')}</td><td>${esc(r.amount || '')}</td><td>${esc(r.windows)}${r.outside ? ' <span class="small muted">(+ outside)</span>' : ''}</td>
 <td>${r.consent == null ? '–' : r.consent ? '<span class="ok">Yes</span>' : '<span class="muted">No</span>'}</td><td>${bookingCell(r)}</td><td>${pdCell}</td><td>${esc(r.stage || '–')}${r.dealStatus && r.dealStatus !== 'open' ? ` <span class="small muted">(${esc(r.dealStatus)})</span>` : ''}</td><td>${esc(r.owner || '–')}</td>
 <td>${r.firstAt ? `${esc(fmtDT(r.firstAt))}<div class="small muted">${esc(r.firstBy || '')} · ${esc(r.firstKind || '')}</div>` : '<span class="muted">Not yet</span>'}</td><td class="${respCls}">${r.firstAt ? dur(respMs) : 'waiting ' + dur(respMs)}</td><td class="${r.lastAt ? (r.priority && Date.now() - r.lastAt > 864e5 && r.dealStatus === 'open' ? 'bad' : '') : 'muted'}">${r.lastAt ? dur(Date.now() - r.lastAt) + ' ago' : 'never'}</td>
-<td>${tl}</td><td>${esc(r.acts || '–')}</td><td>${esc(r.channel)}</td><td>${esc(r.utm.c || '–')}</td><td>${esc(r.utm.ct || r.utm.t || '–')}</td><td class="small">${esc(r.click || '–')}</td></tr>`;
+<td>${tl}</td><td>${esc(r.acts || '–')}</td><td>${esc(r.channel)}</td><td style="min-width:200px">${campCell(r)}</td><td>${esc(r.utm.ct || r.utm.t || '–')}</td><td class="small">${esc(r.click || '–')}</td></tr>`;
   }
   return h + '</tbody></table></div>';
 }
@@ -378,6 +394,15 @@ function viewAnalytics(rows, P, spend, test, X = {}) {
   }
   if (!chans.length) h += `<tr><td colspan="14" class="muted">No leads yet.</td></tr>`;
   h += `</tbody></table></div>`;
+
+  // By landing page (main page vs /large-investors). Every new page or test we run gets a row here.
+  const sessions = (X.sessions || []).filter((v) => test || !v.test);
+  h += `<h2>By landing page</h2><div class="muted small" style="margin:-4px 0 8px">Main page = intc.schallfirm.com (copy test A/B). Large-investor page = /large-investors. Leads before Dec 15 are all main page. Visit to lead uses tracked visits only.</div>
+<div class="card"><table><thead><tr><th>Page</th><th>Visits</th><th>Visit to lead</th><th>Leads</th><th>Priority</th><th>Priority %</th>${['A', 'B', 'C', 'D'].map((t) => `<th>Tier ${t}</th>`).join('')}<th>Contacted</th><th>Clicked booking</th><th>Booked</th><th>Who (large-investor page)</th></tr></thead><tbody>${PAGES.map(([k, label]) => {
+    const g = live.filter((r) => r.page === k), gp = g.filter((r) => r.priority), vs = sessions.filter((x) => pageOf(x.variant) === k), v = vs.length;
+    const who = k === 'li' ? Object.entries(g.reduce((a, r) => { const t = INV_LABEL[r.investorType] || 'Not given'; a[t] = (a[t] || 0) + 1; return a; }, {})).map(([t, n]) => `${esc(t)} ${n}`).join(' · ') || '–' : '';
+    return `<tr><td><b>${esc(label)}</b></td><td>${v || '–'}</td><td>${v ? pct(vs.filter((x) => x.submitted).length, v) : '–'}</td><td>${g.length}</td><td>${gp.length}</td><td>${pct(gp.length, g.length)}</td>${['A', 'B', 'C', 'D'].map((t) => `<td>${g.filter((r) => r.tier === t).length}</td>`).join('')}<td>${g.filter((r) => r.firstAt).length}</td><td>${g.filter((r) => r.bookClick).length}</td><td>${g.filter((r) => r.booking && r.booking.status !== 'canceled').length}</td><td class="small">${who}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
 
   // Funnel + tier mix
   const steps = [['Leads', live.length], ['In Pipedrive', live.filter((r) => r.dealId).length], ['Contacted', acted.length], ...MILESTONES.map((m) => [m.label, live.filter((r) => reached(r, m)).length])];
@@ -518,17 +543,35 @@ const digits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 function secs(ms) { if (ms == null || !isFinite(ms)) return '–'; const s = Math.round(ms / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; }
 
-function viewLanding(all, leads, test, days, demo, adRows = []) {
+function viewLanding(all, leads, test, days, demo, adRows = [], pg = '') {
   const now = Date.now();
-  const S = all.filter((s) => (test || !s.test) && s.first_at >= now - days * 864e5);
+  const S0 = all.filter((s) => (test || !s.test) && s.first_at >= now - days * 864e5);
+  const S = pg ? S0.filter((s) => pageOf(s.variant) === pg) : S0;
   const timed = S.map((s) => s.time_ms).filter((t) => t > 0);
   const n = S.length;
   const c = (k) => S.filter((s) => s[k]).length;
   const steps = [['Visited the page', n], ['Started the form', c('started')], ['Finished step 1 (when and how much)', c('step2')], ['Started contact details', c('typed')], ['Submitted', c('submitted')]];
-  const qs = (extra) => { const p = []; if (demo) p.push('demo=1'); if (test) p.push('test=1'); if (extra) p.push(extra); return p.length ? '?' + p.join('&') : ''; };
+  const qs = (extra, keepPg = true) => { const p = []; if (demo) p.push('demo=1'); if (test) p.push('test=1'); if (keepPg && pg) p.push('page=' + pg); if (extra) p.push(extra); return p.length ? '?' + p.join('&') : ''; };
+  const dq = days !== 30 ? 'days=' + days : '';
 
   let h = `<h1>Landing page</h1><div class="muted">How visitors use intc.schallfirm.com: time on page, form starts, and where people drop out of the form. Last ${days} days.
-  &nbsp;${[7, 30, 90].map((d) => d === days ? `<b>${d}d</b>` : `<a href="/admin/landing${qs('days=' + d)}">${d}d</a>`).join(' · ')}</div>`;
+  &nbsp;${[7, 30, 90].map((d) => d === days ? `<b>${d}d</b>` : `<a href="/admin/landing${qs('days=' + d)}">${d}d</a>`).join(' · ')}
+  &nbsp;|&nbsp; Page: ${[['', 'All pages'], ...PAGES].map(([k, l]) => k === pg ? `<b>${esc(l)}</b>` : `<a href="/admin/landing${qs([dq, k ? 'page=' + k : ''].filter(Boolean).join('&'), false)}">${esc(l)}</a>`).join(' · ')}</div>`;
+
+  // By landing page: same funnel for each page, side by side. Every new page or test gets a row here.
+  {
+    const L = leads.filter((l) => (test || !isTest(l)) && Date.parse(l.received_at || l.submitted_at || 0) >= now - days * 864e5);
+    const rowsP = [['main:a', 'Main page · A current copy', (s) => pageOf(s.variant) === 'main' && s.variant === 'a', (l) => l.variant === 'a'],
+      ['main:b', 'Main page · B plain English', (s) => s.variant === 'b', (l) => l.variant === 'b'],
+      ['main:-', 'Main page · no version recorded', (s) => !s.variant, (l) => !l.variant],
+      ['li', 'Large-investor page', (s) => s.variant === 'i', (l) => l.variant === 'i']];
+    h += `<h2>By landing page</h2><div class="muted small" style="margin:-4px 0 8px">"No version recorded" = visits before the copy test, and large-investor visits before Dec 17 (they weren't tagged until then). Clicks: call = any phone link, booking = the "Book a confidential call" link on the large-investor page.</div>
+<div class="card"><table><thead><tr><th>Page</th><th>Visits</th><th>Avg time</th><th>Started form</th><th>Finished step 1</th><th>Started contact</th><th>Submitted</th><th>Visit to lead</th><th>Leads</th><th>Tier A/B leads</th><th>Call clicks</th><th>Booking clicks</th></tr></thead><tbody>${rowsP.map(([k, label, fs, fl]) => {
+      const g = S0.filter(fs), lv = L.filter(fl), sub = g.filter((s) => s.submitted).length, ab = lv.filter((l) => l.lead_tier === 'A' || l.lead_tier === 'B').length;
+      if (!g.length && !lv.length && k === 'main:-') return '';
+      return `<tr><td><b>${esc(label)}</b></td><td>${g.length}</td><td>${secs(mean(g.map((s) => s.time_ms).filter((x) => x > 0)))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.step2).length, g.length)}</td><td>${pct(g.filter((s) => s.typed).length, g.length)}</td><td>${sub}</td><td>${pct(sub, g.length)}</td><td>${lv.length}</td><td>${ab}</td><td>${g.filter((s) => s.clicks && s.clicks.call_click).length}</td><td>${k === 'li' ? g.filter((s) => s.clicks && s.clicks.li_book_click).length : '–'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
   if (!n) h += `<div class="note">No visits recorded yet. Tracking runs when <b>metrics</b> is on in the page config, or on any visit with <code>?metrics_test=1</code> (counted as test).</div>`;
   h += `<div class="kpis">${kpi('Visits', n.toLocaleString('en-US'))}${kpi('Avg time on page', secs(mean(timed)), 'tab visible only')}${kpi('Median time on page', secs(median(timed)))}${kpi('Form start rate', pct(c('started'), n), `${c('started')} of ${n}`)}${kpi('Submit rate', pct(c('submitted'), n), `${c('submitted')} submitted`)}${kpi('Started form, then left', pct(c('started') - c('submitted'), c('started')), 'of form starts')}${kpi('Median scroll depth', (median(S.map((s) => s.scroll || 0)) ?? 0) + '%')}</div>`;
 
@@ -599,7 +642,7 @@ function mockSessions() {
     const ago = rnd() * 21 * 864e5, first = now - ago, ch = rnd() < 0.55 ? 'google' : 'meta', mobile = rnd() < (ch === 'meta' ? 0.85 : 0.6);
     const s = { first_at: first, last_at: first, attr: { utm_source: ch, utm_campaign: ch === 'google' ? 'intc_class_action' : 'intc_lead_plaintiff', utm_content: pick(ADS[ch]), [ch === 'google' ? 'gclid' : 'fbclid']: '1' }, mobile, blocks: {} };
     s.scroll = Math.round(15 + rnd() * 85);
-    if (ago < 10 * 864e5) s.variant = rnd() < 0.5 ? 'a' : 'b';
+    if (ago < 10 * 864e5) { const r = rnd(); s.variant = r < 0.08 ? 'i' : r < 0.54 ? 'a' : 'b'; if (rnd() < 0.04) s.clicks = { call_click: true }; if (s.variant === 'i' && rnd() < 0.15) s.clicks = { li_book_click: true }; }
     s.started = rnd() < (ch === 'google' ? 0.34 : 0.22);
     if (s.started && rnd() < 0.07) s.blocks.outside_only = true;
     if (s.started && rnd() < 0.05) s.blocks.no_amount = true;
@@ -620,9 +663,9 @@ function mockSessions() {
 }
 
 function csv(rows) {
-  const cols = ['received_pt', 'tier', 'priority', 'name', 'email', 'phone', 'invested', 'bought', 'consent', 'pipedrive_deal', 'stage', 'owner', 'first_touch_pt', 'first_touch_by', 'response_minutes', 'touches', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id', 'test'];
+  const cols = ['received_pt', 'tier', 'priority', 'name', 'email', 'phone', 'invested', 'bought', 'consent', 'pipedrive_deal', 'stage', 'owner', 'first_touch_pt', 'first_touch_by', 'response_minutes', 'touches', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id', 'test', 'landing_page', 'investor_type', 'organization'];
   const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-  return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : r.pdSkipped ? 'not sent (under $500K)' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : ''].map(q).join(','))).join('\n');
+  return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : r.pdSkipped ? 'not sent (under $500K)' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : '', r.page === 'li' ? 'large-investors' : r.page ? 'main' : '', INV_LABEL[r.investorType] || '', r.org || ''].map(q).join(','))).join('\n');
 }
 
 
@@ -659,6 +702,7 @@ function mockData() {
       received_at: new Date(created).toISOString(), pd: { ok: !syncFail, deal_id: dealId, error: syncFail ? 'pipedrive POST /api/v2/deals 429: rate limited' : null },
       book_click_at: prio && rnd() < 0.7 ? new Date(created + 3e5).toISOString() : undefined,
       booking: prio && rnd() < 0.45 ? { at: new Date(created + 6e5).toISOString(), start_time: new Date(created + (1 + rnd() * 3) * 864e5).toISOString(), status: rnd() < 0.1 ? 'canceled' : 'booked', verified: true } : undefined });
+    if (i % 9 === 4) Object.assign(leads[leads.length - 1], { variant: 'i', investor_type: ['fund', 'family_office', 'individual', 'advisor'][i % 4], organization: i % 4 === 2 ? '' : 'Demo Capital ' + i });
     if (!dealId) continue;
     // How far it got, weighted by tier and age.
     const days = ago / 864e5;
@@ -780,9 +824,10 @@ module.exports = async (req, res) => {
     }
     if (view === 'landing') {
       const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+      const pg = PAGES.some(([k]) => k === req.query.page) ? req.query.page : '';
       const [sessions, lds, adRows] = demo ? [mockSessions(), mockData().leads, mockAdRows(mockData().leads)] : await Promise.all([loadSessions(days), loadLeads(), adspend.load(SPEND_SINCE).catch(() => [])]);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.status(200).send(page('Landing page', 'landing', viewLanding(sessions, lds, test, days, demo, adRows), { test, demo, stamp: `Loaded ${fmtDT(Date.now())}.` }));
+      return res.status(200).send(page('Landing page', 'landing', viewLanding(sessions, lds, test, days, demo, adRows, pg), { test, demo, stamp: `Loaded ${fmtDT(Date.now())}.` }));
     }
     if (view === 'sync') {
       if (req.method !== 'POST') { res.setHeader('Location', '/admin/analytics'); return res.status(303).end(); }
@@ -827,6 +872,7 @@ module.exports = async (req, res) => {
       const knownIds = new Set(leads.map((l) => Number(l.pd?.deal_id)).filter(Boolean));
       if (knownIds.size) pd.redis(['SADD', 'intc:deals', ...[...knownIds].map(String)]).catch(() => {});
       P = await loadPipedrive(knownIds);
+      if (view === 'leads') X.adRows = await adspend.load(SPEND_SINCE).catch(() => []);
       if (view === 'analytics') [X.adRows, X.status, X.sessions, X.calls, X.callStatus] = await Promise.all([adspend.load(SPEND_SINCE).catch(() => []), adspend.lastStatus(), loadSessions(90).catch(() => []), callrail.load(0).catch(() => []), callrail.lastStatus()]);
       if (view === 'analytics') { X.calStatus = await calendly.lastStatus(); try { X.slackTest = JSON.parse((await pd.redis(['GET', 'slack:test'])) || 'null'); } catch (e) {} try { X.hooks = JSON.parse((await pd.redis(['GET', 'pd:hooks:status'])) || 'null'); } catch (e) {} }
       P.domain = tokens?.api_domain || '';
@@ -841,7 +887,7 @@ module.exports = async (req, res) => {
     const stamp = `Loaded ${fmtDT(Date.now())}.`;
     const html = view === 'pipeline' ? page('Pipeline', 'pipeline', viewPipeline(rows, P, test), { test, demo, stamp })
       : view === 'analytics' ? page('Analytics', 'analytics', viewAnalytics(rows, P, spend, test, X), { test, demo, stamp })
-      : page('Leads', 'leads', viewLeads(rows, P, test), { test, demo, stamp });
+      : page('Leads', 'leads', viewLeads(rows, P, test, X.adRows || []), { test, demo, stamp });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.status(200).send(html);
   } catch (e) {

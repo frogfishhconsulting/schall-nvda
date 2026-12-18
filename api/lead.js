@@ -2,7 +2,7 @@
 // Scores the lead from class-period cost basis, then fans out to whatever is configured:
 //   LEAD_WEBHOOK_URL   -> CRM / Zapier / Make (full JSON lead)
 //   SLACK_WEBHOOK_URL  -> Slack lead notification
-//   META_PIXEL_ID + META_CAPI_TOKEN -> Meta Conversions API (Lead, plus QualifiedLead for tier A/B)
+//   META_PIXEL_ID + META_CAPI_TOKEN -> Meta Conversions API (Lead for tier A/B/C, plus QualifiedLead for tier A/B)
 // Set these in Vercel: Project > Settings > Environment Variables.
 
 const crypto = require('crypto');
@@ -207,8 +207,9 @@ module.exports = async (req, res) => {
   }
 
   if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN) {
-    // Only $500K+ (tier A/B) counts as a Lead for Meta, so it learns from the investors we want.
-    const events = (s.lead_tier === 'A' || s.lead_tier === 'B') ? [metaEvent('Lead', record, s, req)] : [];
+    // $250K+ (tier A/B/C) counts as a Lead for Meta, so it has enough signal to learn from; the tier
+    // value still weights bigger investors. Google stays A/B only (browser side). QualifiedLead stays A/B.
+    const events = ['A', 'B', 'C'].includes(s.lead_tier) ? [metaEvent('Lead', record, s, req)] : [];
     if (s.lead_tier === 'A' || s.lead_tier === 'B') events.push(metaEvent('QualifiedLead', record, s, req));
     const v = process.env.META_API_VERSION || 'v21.0';
     const body = { data: events };

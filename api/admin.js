@@ -45,6 +45,7 @@ function channelOf(l) {
   const s = String(l.utm_source || '').toLowerCase();
   if (l.gclid || l.gbraid || l.wbraid || s === 'google') return 'Google';
   if (l.fbclid || /meta|facebook|fb|ig|instagram/.test(s)) return 'Meta';
+  if (s === 'referral') return 'Referral';
   if (s) return s;
   return 'Direct';
 }

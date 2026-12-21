@@ -850,9 +850,10 @@
 
   /* Under $500K: lead plaintiff is looking for larger losses; ask them to share the page. */
   function showGated(lt, eventId){
-    var url = 'https://intc.schallfirm.com/large-investors?utm_source=referral&utm_medium=share&utm_campaign=gated_' + lt;
+    // Tagged so referred visits and leads show as "Referral" in /admin; utm_content = the sharer's lead id.
+    var url = 'https://intc.schallfirm.com/large-investors?utm_source=referral&utm_medium=share&utm_campaign=gated_' + lt + '&utm_content=' + encodeURIComponent(eventId);
     var box = document.getElementById('shareUrl'), b = document.getElementById('shareBtn');
-    box.value = url.split('?')[0];
+    box.value = url;
     document.getElementById('gated').hidden = false;
     track('gated_shown', {lead_tier: lt, event_id: eventId});
     box.onclick = function(){ box.select(); };

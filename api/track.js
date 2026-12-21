@@ -15,7 +15,7 @@ const SID = /^[a-z0-9]{8,40}$/i;
 const STAGES = ['started', 'step2', 'typed', 'submitted'];
 const ATTR = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 const CLICK = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid'];
-const CLICKS = ['call_click', 'li_book_click']; // tracked link clicks (data-track on the page)
+const CLICKS = ['call_click', 'li_book_click', 'gated_shown', 'gated_share']; // tracked clicks; gated_* = under-$500K screen shown / share link copied
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|uptime|facebookexternalhit|adsbot/i;
 
 const str = (v, n) => (v == null ? '' : String(v).slice(0, n)).trim();

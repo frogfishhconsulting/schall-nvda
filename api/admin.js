@@ -573,6 +573,14 @@ function viewLanding(all, leads, test, days, demo, adRows = [], pg = '') {
       return `<tr><td><b>${esc(label)}</b></td><td>${g.length}</td><td>${secs(mean(g.map((s) => s.time_ms).filter((x) => x > 0)))}</td><td>${pct(g.filter((s) => s.started).length, g.length)}</td><td>${pct(g.filter((s) => s.step2).length, g.length)}</td><td>${pct(g.filter((s) => s.typed).length, g.length)}</td><td>${sub}</td><td>${pct(sub, g.length)}</td><td>${lv.length}</td><td>${ab}</td><td>${g.filter((s) => s.clicks && s.clicks.call_click).length}</td><td>${k === 'li' ? g.filter((s) => s.clicks && s.clicks.li_book_click).length : '–'}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
+  // Under-$500K screen: how many saw it, how many copied/shared the link, and what the tagged link brought back.
+  {
+    const shown = S0.filter((s) => s.clicks && s.clicks.gated_shown), shared = S0.filter((s) => s.clicks && s.clicks.gated_share);
+    const ref = S0.filter((s) => String(s.attr?.utm_source || '').toLowerCase() === 'referral');
+    const refLeads = leads.filter((l) => (test || !isTest(l)) && String(l.utm_source || '').toLowerCase() === 'referral' && Date.parse(l.received_at || 0) >= now - days * 864e5);
+    h += `<h2>Under-$500K screen and share link</h2><div class="muted small" style="margin:-4px 0 8px">Since Dec 21. "Saw the screen" = submitted under $500K and got the lead-plaintiff message. "Copied / shared" = tapped Copy link or Share. Referral = visits and leads that came in through that link (utm_source=referral, utm_medium=frogfish).</div>
+<div class="card"><table><thead><tr><th>Saw the screen</th><th>Copied / shared link</th><th>Share rate</th><th>Referral visits</th><th>Referral leads</th><th>Referral A/B leads</th></tr></thead><tbody><tr><td>${shown.length}</td><td>${shared.length}</td><td>${pct(shared.length, shown.length)}</td><td>${ref.length}</td><td>${refLeads.length}</td><td>${refLeads.filter((l) => l.lead_tier === 'A' || l.lead_tier === 'B').length}</td></tr></tbody></table></div>`;
+  }
   if (!n) h += `<div class="note">No visits recorded yet. Tracking runs when <b>metrics</b> is on in the page config, or on any visit with <code>?metrics_test=1</code> (counted as test).</div>`;
   h += `<div class="kpis">${kpi('Visits', n.toLocaleString('en-US'))}${kpi('Avg time on page', secs(mean(timed)), 'tab visible only')}${kpi('Median time on page', secs(median(timed)))}${kpi('Form start rate', pct(c('started'), n), `${c('started')} of ${n}`)}${kpi('Submit rate', pct(c('submitted'), n), `${c('submitted')} submitted`)}${kpi('Started form, then left', pct(c('started') - c('submitted'), c('started')), 'of form starts')}${kpi('Median scroll depth', (median(S.map((s) => s.scroll || 0)) ?? 0) + '%')}</div>`;
 

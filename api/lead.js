@@ -217,9 +217,10 @@ module.exports = async (req, res) => {
     if (events.length) jobs.push(post(`https://graph.facebook.com/${v}/${process.env.META_PIXEL_ID}/events?access_token=${process.env.META_CAPI_TOKEN}`, body, 'meta_capi'));
   }
 
-  // $250K+ (tier A/B/C) goes to Pipedrive. Under-$250K (D) leads are still saved here and shown in /admin.
-  const toPipedrive = ['A', 'B', 'C'].includes(s.lead_tier);
-  const pdJob = toPipedrive ? pushPipedrive(record, s) : Promise.resolve({ ok: false, skipped: 'under_250k' });
+  // Only $500K+ (tier A/B) goes to Pipedrive; under-$500K leads see the "lead plaintiff needs larger losses" screen.
+  // Every lead is still saved here and shown in /admin (where a C can be sent to Pipedrive by hand).
+  const toPipedrive = s.lead_tier === 'A' || s.lead_tier === 'B';
+  const pdJob = toPipedrive ? pushPipedrive(record, s) : Promise.resolve({ ok: false, skipped: 'under_500k' });
   jobs.push(pdJob);
 
   await Promise.all(jobs);

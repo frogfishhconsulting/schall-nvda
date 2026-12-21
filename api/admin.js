@@ -323,18 +323,18 @@ function viewLeads(rows, P, test, adRows = []) {
   const live = rows.filter((r) => test || !r.test);
   const form = live.filter((r) => r.src === 'form');
   const synced = form.filter((r) => r.pdOk).length;
-  const pdForm = form.filter((r) => !r.pdSkipped); // under-$500K leads are deliberately not sent
+  const pdForm = form.filter((r) => !r.pdSkipped); // under-$250K (D) leads are deliberately not sent
   const acted = live.filter((r) => r.firstAt).length;
   const resp = median(live.filter((r) => r.firstAt).map((r) => r.firstAt - r.created));
   const waiting = live.filter((r) => !r.firstAt && r.dealStatus !== 'lost');
   const prio = live.filter((r) => r.priority);
   let h = `<h1>Leads</h1><div class="muted">Every intake submission, its score, and what happened to it in Schall's Pipedrive.</div>`;
   if (!P.connected) h += `<div class="note">Pipedrive is not connected, so stage and follow-up columns are empty.</div>`;
-  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${pdForm.length}`, (pdForm.length - synced ? `<span class="bad">${pdForm.length - synced} failed to sync</span>` : 'all $500K+ synced') + (form.length - pdForm.length ? ` · ${form.length - pdForm.length} under $500K not sent` : ''))}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${live.filter((r) => r.bookClick || r.booking).length} of ${prio.length} priority leads clicked Book` : 'offered to $500K+ leads')}</div>`;
+  h += `<div class="kpis">${kpi('Leads', live.length, `${form.length} from the form`)}${kpi('Priority (A/B, $500K+)', prio.length, pct(prio.length, live.length) + ' of leads')}${kpi('In Pipedrive', `${synced}/${pdForm.length}`, (pdForm.length - synced ? `<span class="bad">${pdForm.length - synced} failed to sync</span>` : 'all sent leads synced') + (form.length - pdForm.length ? ` · ${form.length - pdForm.length} not sent (D, under $250K)` : ''))}${kpi('Acted on by the firm', `${acted}/${live.length}`, `${waiting.length} still untouched`)}${kpi('Median time to first touch', dur(resp), 'form submit to first call, note, email or stage move')}${kpi('Calls booked (Calendly)', live.filter(isBooked).length, prio.length ? `${live.filter((r) => r.bookClick || r.booking).length} of ${prio.length} priority leads clicked Book` : 'offered to $500K+ leads')}</div>`;
   h += `<div class="card"><table><thead><tr><th>Received</th><th>Tier</th><th>Name</th><th>Phone</th><th>Email</th><th>Invested (class period)</th><th>Bought</th><th>OK to call/text</th><th>Booked call</th><th>Pipedrive</th><th>Stage</th><th>Owner</th><th>First touch</th><th>Response</th><th>Since last touch</th><th>Touches</th><th>Activities</th><th>Channel</th><th>Campaign</th><th>Ad / term</th><th>Click ID</th></tr></thead><tbody>`;
   if (!live.length) h += `<tr><td colspan="21" class="muted">No leads yet.</td></tr>`;
   for (const r of live) {
-    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>${/^INTC \|/.test(r.deal.title || '') ? '' : `<div class="small muted" title="${esc(r.deal.title)}">renamed in Pipedrive</div>`}` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : r.pdSkipped ? `<span class="muted" title="Under $500K leads are not sent to Pipedrive">Not sent (under $500K)</span>` : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
+    const pdCell = r.src === 'crm' ? `<span class="warn" title="In Pipedrive, but no form record here (submitted before the lead store went live)">CRM only</span>` : r.pdOk ? (r.deal ? `<a class="ok" href="${esc(P.domain || '')}/deal/${r.dealId}" target="_blank">✓ #${r.dealId}</a>${/^INTC \|/.test(r.deal.title || '') ? '' : `<div class="small muted" title="${esc(r.deal.title)}">renamed in Pipedrive</div>`}` : missingCell(Object.assign(r, { pdDomain: P.domain }))) : r.pdSkipped ? `<span class="muted" title="Under-$250K leads are not sent to Pipedrive">Not sent</span>${r.tier === 'D' ? '' : `<form method="post" action="/admin/pdpush" style="margin:4px 0 0"><input type="hidden" name="id" value="${esc(r.id)}"><button type="submit" style="font:inherit;font-size:12px;border:1px solid #cfd6e3;background:#fff;border-radius:6px;padding:3px 8px;cursor:pointer">Send to Pipedrive</button></form>`}` : `<span class="bad" title="${esc(r.pdError)}">✗ not synced</span>`;
     const tl = r.timeline.length ? `<details><summary>${r.touches}</summary><ul>${r.timeline.map((t) => `<li>${esc(fmtDT(t.at))} · ${esc(t.who || '?')} · ${esc(t.text)}</li>`).join('')}</ul></details>` : '0';
     const respMs = r.firstAt ? r.firstAt - r.created : Date.now() - r.created;
     const respCls = r.firstAt ? (respMs > 864e5 ? 'warn' : 'ok') : (r.priority && respMs > 4 * 36e5 ? 'bad' : 'warn');
@@ -665,7 +665,7 @@ function mockSessions() {
 function csv(rows) {
   const cols = ['received_pt', 'tier', 'priority', 'name', 'email', 'phone', 'invested', 'bought', 'consent', 'pipedrive_deal', 'stage', 'owner', 'first_touch_pt', 'first_touch_by', 'response_minutes', 'touches', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id', 'test', 'landing_page', 'investor_type', 'organization'];
   const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-  return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : r.pdSkipped ? 'not sent (under $500K)' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : '', r.page === 'li' ? 'large-investors' : r.page ? 'main' : '', INV_LABEL[r.investorType] || '', r.org || ''].map(q).join(','))).join('\n');
+  return [cols.join(',')].concat(rows.map((r) => [fmtDT(r.created), r.tier, r.priority ? 'yes' : '', r.name, r.email, r.phone, r.amount, r.windows, r.consent ? 'yes' : 'no', r.dealId || (r.pdOk ? '' : r.pdSkipped ? 'not sent' : 'NOT SYNCED'), r.stage, r.owner, r.firstAt ? fmtDT(r.firstAt) : '', r.firstBy, r.firstAt ? Math.round((r.firstAt - r.created) / 60000) : '', r.touches, r.channel, r.utm.s, r.utm.m, r.utm.c, r.utm.ct, r.utm.t, r.click, r.test ? 'yes' : '', r.page === 'li' ? 'large-investors' : r.page ? 'main' : '', INV_LABEL[r.investorType] || '', r.org || ''].map(q).join(','))).join('\n');
 }
 
 
@@ -847,6 +847,28 @@ module.exports = async (req, res) => {
       }
       await pd.redis(['SET', 'slack:test', JSON.stringify({ ok, at: new Date().toISOString(), configured: !!slackUrl(), why: typeof why === 'string' ? why : '', shape: typeof shape === 'string' ? shape : '' })]).catch(() => {});
       res.setHeader('Location', '/admin/analytics' + (demo ? '?demo=1' : '')); return res.status(303).end();
+    }
+    if (view === 'pdpush') {
+      // Send a stored lead to Pipedrive by hand (leads skipped under the old $500K-only rule).
+      if (req.method !== 'POST') { res.setHeader('Location', '/admin'); return res.status(303).end(); }
+      let body = req.body || {};
+      if (typeof body === 'string') body = Object.fromEntries(new URLSearchParams(body));
+      const id = String(body.id || '');
+      if (!demo && /^[A-Za-z0-9_.:-]{4,80}$/.test(id)) {
+        const raw = await pd.redis(['GET', 'lead:' + id]);
+        const doc = raw ? JSON.parse(raw) : null;
+        if (doc && !doc.pd?.ok) {
+          const r = await require('./lead').pushPipedrive(doc, doc);
+          doc.pd = { ok: !!r.ok, deal_id: r.deal_id || null, person_id: r.person_id || null, error: r.error || null, skipped: null, at: new Date().toISOString(), manual: true };
+          await pd.redis(['SET', 'lead:' + id, JSON.stringify(doc)]);
+          if (r.deal_id) {
+            await pd.redis(['SET', 'intc:dealinfo:' + r.deal_id, JSON.stringify({ lead_id: id, name: `${doc.first_name || ''} ${doc.last_name || ''}`.trim(), tier: doc.lead_tier, amount: doc.amount_label, priority: !!doc.priority })]);
+            await pd.redis(['SADD', 'intc:deals', String(r.deal_id)]);
+          }
+          console.log('[pdpush]', id, r.ok ? 'deal ' + r.deal_id : r.error);
+        }
+      }
+      res.setHeader('Location', '/admin' + (demo ? '?demo=1' : '')); return res.status(303).end();
     }
     if (view === 'marktest') {
       if (req.method !== 'POST') { res.setHeader('Location', '/admin/landing'); return res.status(303).end(); }

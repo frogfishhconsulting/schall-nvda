@@ -46,6 +46,10 @@
       "destination": "/api/admin?view=slacktest"
     },
     {
+      "source": "/admin/pdpush",
+      "destination": "/api/admin?view=pdpush"
+    },
+    {
       "source": "/admin/export",
       "destination": "/api/admin?view=export"
     }

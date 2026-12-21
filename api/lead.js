@@ -217,9 +217,9 @@ module.exports = async (req, res) => {
     if (events.length) jobs.push(post(`https://graph.facebook.com/${v}/${process.env.META_PIXEL_ID}/events?access_token=${process.env.META_CAPI_TOKEN}`, body, 'meta_capi'));
   }
 
-  // Only $500K+ (tier A/B) goes to Pipedrive. Under-$500K leads are still saved here and shown in /admin.
-  const toPipedrive = s.lead_tier === 'A' || s.lead_tier === 'B';
-  const pdJob = toPipedrive ? pushPipedrive(record, s) : Promise.resolve({ ok: false, skipped: 'under_500k' });
+  // $250K+ (tier A/B/C) goes to Pipedrive. Under-$250K (D) leads are still saved here and shown in /admin.
+  const toPipedrive = ['A', 'B', 'C'].includes(s.lead_tier);
+  const pdJob = toPipedrive ? pushPipedrive(record, s) : Promise.resolve({ ok: false, skipped: 'under_250k' });
   jobs.push(pdJob);
 
   await Promise.all(jobs);
@@ -229,3 +229,6 @@ module.exports = async (req, res) => {
 
   return res.status(200).json({ ok: true, lead_tier: s.lead_tier, priority: s.priority, value: s.value });
 };
+
+// Used by /admin to send a lead to Pipedrive by hand (e.g. one skipped under an older tier rule).
+module.exports.pushPipedrive = pushPipedrive;

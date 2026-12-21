@@ -851,7 +851,7 @@
   /* Under $500K: lead plaintiff is looking for larger losses; ask them to share the page. */
   function showGated(lt, eventId){
     // Tagged so referred visits and leads show as "Referral" in /admin; utm_content = the sharer's lead id.
-    var url = 'https://intc.schallfirm.com/large-investors?utm_source=referral&utm_medium=share&utm_campaign=gated_' + lt + '&utm_content=' + encodeURIComponent(eventId);
+    var url = 'https://intc.schallfirm.com/large-investors?utm_source=referral&utm_medium=frogfish&utm_campaign=gated_' + lt + '&utm_content=' + encodeURIComponent(eventId);
     var box = document.getElementById('shareUrl'), b = document.getElementById('shareBtn');
     box.value = url;
     document.getElementById('gated').hidden = false;
@@ -1011,7 +1011,7 @@
       time_ms: timeMs(), scroll: st.scroll, clicks: Object.keys(st.clicks), amount: labelsSel('amounts', C.amounts || [])[0] || '', windows: labelsSel('windows', C.windows || []),
       consent: !!(form.elements.contact_consent && form.elements.contact_consent.checked), hp: !!f('company_website'),
       mobile: !!(window.matchMedia && matchMedia('(pointer:coarse)').matches),
-      test: forced || /test|frogfish/i.test(String(attr.utm_source || '') + String(attr.utm_medium || '')),
+      test: forced || /test|frogfish_qa/i.test(String(attr.utm_source || '') + String(attr.utm_medium || '')),
       contact: st.submitted ? {} : { first_name: f('first_name'), last_name: f('last_name'), email: f('email'), phone: f('phone') } };
   }
   function send(){ try {

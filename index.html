@@ -17,6 +17,7 @@
     googleAdsId: "AW-18631755231",
     googleAdsLeadLabel: "ssB6CPOnmcsdEN-LqLRF", // "Submit lead form" conversion
     googleAdsQualifiedLabel: "y0dGCILsx8wdEN-LqLRF", // "Qualified lead (A/B)" secondary conversion (not used for bidding)
+    googleAdsQualifierLabel: "6gsZCLmf39EdEN-LqLRF", // "$500K+ qualifier (step 1)": picked $500K+ with an in-period purchase. Bidding goal for Demand Gen only.
     metaPixelId: "1145085638288055", // Meta Pixel: Schall INTC (ad account 1792432502244145)
     // Priority leads (class-period cost basis at or above this) get a booking link on the thank-you screen.
     priorityMin: 500000,
@@ -814,6 +815,12 @@
       setTimeout(function(){
         if (history[history.length-1] !== '1b') return;
         track('intake_step', {step: '1', amount_bucket: sel.amount, windows: sel.windows.join(',')});
+        // Early signal for Demand Gen bidding: fires once per visit when a $500K+ buyer with an in-period purchase answers step 1.
+        var inPeriod = sel.windows.some(function(x){ return x !== 'outside'; });
+        if (a[2] >= C.priorityMin && inPeriod && !window.__sbsQualFired && C.googleAdsId && C.googleAdsQualifierLabel) {
+          window.__sbsQualFired = true;
+          gtag('event', 'conversion', {send_to: C.googleAdsId + '/' + C.googleAdsQualifierLabel, value: 1, currency: 'USD'});
+        }
         go('2');
       }, 220);
     }));

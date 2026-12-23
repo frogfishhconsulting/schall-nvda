@@ -17,10 +17,13 @@
     googleAdsId: "AW-18631755231",
     googleAdsLeadLabel: "ssB6CPOnmcsdEN-LqLRF", // "Submit lead form" conversion
     googleAdsQualifiedLabel: "y0dGCILsx8wdEN-LqLRF", // "Qualified lead (A/B)" secondary conversion (not used for bidding)
-    googleAdsQualifierLabel: "6gsZCLmf39EdEN-LqLRF", // "$500K+ qualifier (step 1)": picked $500K+ with an in-period purchase. Bidding goal for Demand Gen only.
+    googleAdsQualifierLabel: "6gsZCLmf39EdEN-LqLRF", // "$500K+ qualifier (step 1)" action; since Dec 23 it fires only for $1M+ in losses with an in-period purchase. Bidding goal for Demand Gen only.
+    qualifierMin: 1000000,
     metaPixelId: "1145085638288055", // Meta Pixel: Schall INTC (ad account 1792432502244145)
-    // Priority leads (class-period cost basis at or above this) get a booking link on the thank-you screen.
-    priorityMin: 500000,
+    // Priority leads (estimated loss at or above this) get a booking link on the thank-you screen.
+    // Under gatedBelow they see the "firm is looking for $1M+ in losses" screen. In between ($500K to $1M) gets the plain thank-you.
+    priorityMin: 1000000,
+    gatedBelow: 500000,
     calendlyUrl: "https://calendly.com/adam-schallfirm/30min",
     calendlyName: "Adam",
     // First-party funnel metrics for /admin/landing. Off until reviewed; ?metrics_test=1 forces it on (marked test).
@@ -28,11 +31,12 @@
     caseStart: "2026-07-23",
     caseEnd: "2026-10-29",
     deadline: "2027-01-12",
-    // Lead tiers by cost basis in the class period (USD). Mirrored server-side in api/lead.js.
+    // Lead tiers by estimated loss on shares bought in the class period (USD). Mirrored server-side in api/lead.js.
+    // Since Dec 23 the form asks for losses (loss_* buckets); earlier leads were scored on amount invested.
     tiers: [["A", 1000000], ["B", 500000], ["C", 250000], ["D", 0]],
     // Purchase-window and amount buckets. "min" is the conservative cost basis used for scoring.
     windows: [["2026-07","Jul 23 to 31"],["2026-08","August"],["2026-09","September"],["2026-10","Oct 1 to 29"],["outside","Other dates"]],
-    amounts: [["under_250k","Under $250K",0],["250k_500k","$250K to $500K",250000],["500k_1m","$500K to $1M",500000],["1m_plus","$1M or more",1000000]]
+    amounts: [["loss_under_250k","Under $250K",0],["loss_250k_500k","$250K to $500K",250000],["loss_500k_1m","$500K to $1M",500000],["loss_1m_plus","$1M or more",1000000]]
   };
   (function (c) {
     window.dataLayer = window.dataLayer || [];
@@ -382,8 +386,8 @@
 <section class="hero">
   <div class="wrap">
     <div data-li class="intro">
-      <div class="kicker">For investors with $500K+ in INTC losses: funds, family offices &amp; individuals</div>
-      <h1>Large INTC losses? You may have the strongest claim to lead this case.</h1>
+      <div class="kicker">For investors with $1M+ in INTC losses: funds, family offices &amp; individuals</div>
+      <h1>Lost $1 million or more on Intel? You may have the strongest claim to lead this case.</h1>
       <p class="facts"><span>Class period <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Lead plaintiff deadline <b>Jan 12, 2027</b> <span class="sub" data-days></span></span></p>
     </div>
     <div data-li class="more">
@@ -396,17 +400,17 @@
       <p class="li-direct">Prefer to talk first? <a href="https://calendly.com/adam-schallfirm/30min?utm_source=intc_lp&amp;utm_campaign=large_investors" target="_blank" rel="noopener" data-track="li_book_click">Book a confidential call</a> or call <a href="tel:+13103013335" data-track="call_click">(310) 301-3335</a>.</p>
     </div>
     <div data-v="a" class="intro li-hide">
-      <div class="kicker">Intel Corporation &middot; NASDAQ: INTC</div>
-      <h1>Did you lose money on Intel (INTC) stock? You may be able to lead this case.</h1>
+      <div class="kicker">For investors with $1M+ in Intel (INTC) losses</div>
+      <h1>Lost $1 million or more on Intel (INTC) stock? You may be able to lead this case.</h1>
       <p class="facts"><span>Class period <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Lead plaintiff deadline <b>Jan 12, 2027</b> <span class="sub" id="daysLeft"></span></span></p>
     </div>
     <div class="intro" data-v="b">
-      <div class="kicker">Intel Corporation &middot; NASDAQ: INTC</div>
-      <h1>Lost money on Intel stock? You may be able to get some of it back.</h1>
+      <div class="kicker">For investors with $1M+ in Intel losses</div>
+      <h1>Lost $1 million or more on Intel stock? You may be able to lead the case.</h1>
       <p class="facts"><span>Covers shares bought <b>Jul 23 to Oct 29, 2026</b></span><span class="dl">Key deadline <b>Jan 12, 2027</b> <span class="sub" data-days></span></span></p>
     </div>
     <div data-v="a" class="more li-hide">
-      <p class="lede">A securities class action has been filed against Intel (INTC). If you <strong>bought INTC between July 23 and October 29, 2026</strong>, our team will review your losses for free.</p>
+      <p class="lede">A securities class action has been filed against Intel (INTC). The firm is seeking investors with <strong>$1 million or more in losses</strong> on INTC bought between July 23 and October 29, 2026 to serve as lead plaintiff. Our team will review your losses for free.</p>
       <ul class="reassure">
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>Free, confidential review</li>
         <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#eef2f8"/><path d="M6 10.3l2.6 2.6L14 7.5" stroke="#5b6f9b" stroke-width="1.8"/></svg>No obligation</li>
@@ -445,8 +449,8 @@
 
         <div class="step" data-step="1b">
           <div class="stepcount">Step 2 of 3</div>
-          <p class="q">About how much did you invest between Jul 23 and Oct 29, 2026?</p>
-          <p class="hint">Your total cost for the shares you bought in that window.</p>
+          <p class="q">About how much did you lose on INTC bought between Jul 23 and Oct 29, 2026?</p>
+          <p class="hint">Your rough loss on those shares, whether you sold or still hold them. A best guess is fine.</p>
           <div class="chips amt" id="amounts"></div>
           <div class="nav"><button type="button" class="back" data-back>&larr; Back</button></div>
         </div>
@@ -487,7 +491,7 @@
           <p class="hint" id="doneHint" hidden>Someone from the firm will be in touch within 48 hours.</p>
 
           <div class="gated" id="gated" hidden>
-            <p class="g-lead">At this point in the case, the firm is looking for investors with <b>$500,000 or more in losses</b> on Intel stock bought during the class period to serve as lead plaintiff.</p>
+            <p class="g-lead">At this point in the case, the firm is looking for investors with <b>$1,000,000 or more in losses</b> on Intel stock bought during the class period to serve as lead plaintiff.</p>
             <p>Based on your answers, you may not hear from the firm right away. We've kept your information on file and will contact you if that changes.</p>
             <p><b>You don't need to do anything.</b> If you bought Intel stock between July 23 and October 29, 2026, you are generally part of the class whether or not you contact a law firm. If the case settles, you'll receive a notice explaining how to file a claim.</p>
             <div class="g-share">
@@ -503,7 +507,7 @@
             <p class="pri-q">Skip the wait and book a call now.</p>
             <p class="pri-sub">Based on your purchases, your case is a priority for the firm. Pick a time that works for you.</p>
             <div class="pri-stats">
-              <div><span class="k">Amount invested</span><span class="v" id="priBasis"></span></div>
+              <div><span class="k">Estimated loss</span><span class="v" id="priBasis"></span></div>
               <div><span class="k">When you bought</span><span class="v" id="priCount"></span></div>
             </div>
             <button type="button" class="btn-red pri-btn" id="bookBtn">Book a call now</button>
@@ -815,9 +819,9 @@
       setTimeout(function(){
         if (history[history.length-1] !== '1b') return;
         track('intake_step', {step: '1', amount_bucket: sel.amount, windows: sel.windows.join(',')});
-        // Early signal for Demand Gen bidding: fires once per visit when a $500K+ buyer with an in-period purchase answers step 1.
+        // Early signal for Demand Gen bidding: fires once per visit when someone with $1M+ in losses on an in-period purchase answers step 1.
         var inPeriod = sel.windows.some(function(x){ return x !== 'outside'; });
-        if (a[2] >= C.priorityMin && inPeriod && !window.__sbsQualFired && C.googleAdsId && C.googleAdsQualifierLabel) {
+        if (a[2] >= C.qualifierMin && inPeriod && !window.__sbsQualFired && C.googleAdsId && C.googleAdsQualifierLabel) {
           window.__sbsQualFired = true;
           gtag('event', 'conversion', {send_to: C.googleAdsId + '/' + C.googleAdsQualifierLabel, value: 1, currency: 'USD'});
         }
@@ -855,7 +859,7 @@
     go('1b');
   });
 
-  /* Under $500K: lead plaintiff is looking for larger losses; ask them to share the page. */
+  /* Under $500K in losses: lead plaintiff is looking for $1M+ losses; ask them to share the page. */
   function showGated(lt, eventId){
     // Tagged so referred visits and leads show as "Referral" in /admin; utm_content = the sharer's lead id.
     var url = 'https://intc.schallfirm.com/large-investors?utm_source=referral&utm_medium=frogfish&utm_campaign=gated_' + lt + '&utm_content=' + encodeURIComponent(eventId);
@@ -897,7 +901,7 @@
       loadCalendly(function(){
         window.Calendly.initPopupWidget({url: url, prefill: {
           name: lead.first_name + ' ' + lead.last_name, email: lead.email,
-          customAnswers: {a1: lead.phone, a2: amountInfo().label + ' invested, bought ' + windowLabels().join(', ') + ', tier ' + lt}
+          customAnswers: {a1: lead.phone, a2: amountInfo().label + ' lost, bought ' + windowLabels().join(', ') + ', tier ' + lt}
         }});
       });
     };
@@ -967,7 +971,7 @@
         track('lead_submit', {lead_tier: lt, amount_bucket: sel.amount, value: res.value || 0, currency: 'USD', event_id: eventId,
           user_data: {email: payload.email, phone_number: payload.phone}});
         if (window.clarity){ clarity('event','lead_submit'); clarity('set','lead_tier', lt); }
-        // Google: only $500K+ (tier A/B) counts as a Lead. Meta: $250K+ (A/B/C) counts, so it has enough
+        // Google: only $500K+ in losses (tier A/B) counts as a Lead. Meta: $250K+ (A/B/C) counts, so it has enough
         // signal to learn from; the tier value (A 1000, B 400, C 100) still weights bigger investors. Mirrors api/lead.js.
         var countsAsLead = lt === 'A' || lt === 'B';
         var metaLead = countsAsLead || lt === 'C';
@@ -986,6 +990,10 @@
         var isPriority = res.priority != null ? res.priority : basis >= C.priorityMin;
         if (isPriority) {
           showPriority(payload, basis, 0, eventId, lt);
+          document.getElementById('doneHint').hidden = false;
+          document.getElementById('doneSoft').hidden = false;
+        } else if (basis >= C.gatedBelow) {
+          // $500K to $1M in losses: still valuable, so no "looking for larger losses" screen.
           document.getElementById('doneHint').hidden = false;
           document.getElementById('doneSoft').hidden = false;
         } else {

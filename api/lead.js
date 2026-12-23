@@ -30,23 +30,27 @@ async function saveLead(record, pdRes) {
 
 const CASE = { ticker: 'INTC', start: '2026-07-23', end: '2026-10-29' };
 
-// Tier thresholds on cost basis in the class period (USD). Keep in sync with index.html.
+// Tier thresholds (USD). Since Dec 23 the form asks for estimated losses (loss_* buckets); earlier leads were
+// scored on amount invested in the class period. Keep in sync with index.html.
 const TIERS = [['A', 1000000], ['B', 500000], ['C', 250000], ['D', 0]];
 // Value sent to ad platforms per tier, so bidding favors bigger investors. Relative weights, not dollars owed.
 const TIER_VALUE = { A: 1000, B: 400, C: 100, D: 10 };
-// Leads at or above this class-period cost basis get the priority booking link.
-const PRIORITY_MIN = 500000;
+// Leads at or above this get the priority booking link and the Slack ping ($1M+ in losses since Dec 23).
+const PRIORITY_MIN = 1000000;
 
 const sha = (v) => crypto.createHash('sha256').update(String(v).trim().toLowerCase()).digest('hex');
 const tierFor = (basis) => (TIERS.find(([, min]) => basis >= min) || ['D'])[0];
 
 // Buckets mirror index.html. "min" is the conservative cost basis used for scoring.
 const WINDOWS = { '2026-07': 'Jul 23 to 31', '2026-08': 'August', '2026-09': 'September', '2026-10': 'Oct 1 to 29', outside: 'Other dates' };
-// Current form: under_250k (D), 250k_500k (C), 500k_1m (B), 1m_plus (A). Older buckets kept so earlier leads still score.
+// Current form (since Dec 23, losses): loss_under_250k (D), loss_250k_500k (C), loss_500k_1m (B), loss_1m_plus (A). Older invested buckets kept so earlier leads still score.
 const AMOUNTS = {
   under_250k: ['Under $250K', 0], under_500k: ['Under $500K', 0], '500k_1m': ['$500K to $1M', 500000], '1m_plus': ['$1M or more', 1000000],
   under_100k: ['Under $100K', 0], '100k_250k': ['$100K to $250K', 100000], '250k_500k': ['$250K to $500K', 250000],
   '1m_5m': ['$1M to $5M', 1000000], over_5m: ['Over $5M', 5000000],
+  // Losses (current form, since Dec 23).
+  loss_under_250k: ['Lost under $250K', 0], loss_250k_500k: ['Lost $250K to $500K', 250000],
+  loss_500k_1m: ['Lost $500K to $1M', 500000], loss_1m_plus: ['Lost $1M or more', 1000000],
 };
 
 function score(lead) {
@@ -98,7 +102,7 @@ async function pushPipedrive(r, s) {
     await pd.api('POST', '/api/v1/notes', {
       deal_id: deal.data.id,
       content: `<b>INTC intake: Tier ${s.lead_tier}${s.priority ? ' (priority, booking link shown)' : ''}</b><br>` +
-        `Amount invested in class period: <b>${s.amount_label}</b><br>` +
+        `Class-period amount: <b>${s.amount_label}</b>${/^Lost/.test(s.amount_label) ? '' : ' invested'}<br>` +
         `Bought: ${s.purchase_window_labels.join(', ') || 'n/a'}${s.also_bought_outside_period ? ' (also bought outside the class period)' : ''}<br>` +
         (r.investor_type || r.organization ? `Holds INTC as: ${[r.investor_type, r.organization].filter(Boolean).join(', ')}${r.variant === 'i' ? ' (large-investor page)' : ''}<br>` : '') +
         `Source: ${src}<br>` +
@@ -185,7 +189,7 @@ module.exports = async (req, res) => {
       `${ping}${title}`,
       `*Lead*\n${record.first_name} ${record.last_name}`,
       `*Phone / email*\n${record.phone}  |  ${record.email}`,
-      `*Tier*\n${s.lead_tier}  ·  ${s.amount_label} invested in the class period`,
+      `*Tier*\n${s.lead_tier}  ·  ${s.amount_label}${/^Lost/.test(s.amount_label) ? '' : ' invested'} in the class period`,
       `*Bought*\n${s.purchase_window_labels.join(', ') || '-'}${s.also_bought_outside_period ? ' (+ outside period)' : ''}`,
       ...(whoLine ? [`*Holds INTC as*\n${whoLine}`] : []),
       `*Source*\n${src}`,

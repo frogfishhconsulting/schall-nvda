@@ -40,10 +40,12 @@ function scoreCase(key, a) {
   const bought = BOUGHT[a?.bought] ? a.bought : 'unsure';
   const loss = LOSS[a?.loss] ? a.loss : 'unsure';
   const floor = LOSS[loss][1];
-  const inPeriod = bought !== 'no';
-  const qualified = inPeriod && loss !== 'unsure' && floor >= c.min;
-  // Worth a human look: in period but loss unknown.
-  const review = inPeriod && loss === 'unsure';
+  // Meets criteria only when they confirm buying in the class period (or the IPO) AND the loss clears the case minimum.
+  // Only these go to Pipedrive and count as conversions.
+  const confirmed = bought !== 'no' && bought !== 'unsure';
+  const qualified = confirmed && loss !== 'unsure' && floor >= c.min;
+  // Worth a human look in Slack only: big enough loss but unsure of purchase timing, or confirmed purchase with unknown loss.
+  const review = !qualified && bought !== 'no' && ((bought === 'unsure' && loss !== 'unsure' && floor >= c.min) || (confirmed && loss === 'unsure'));
   return { key, ticker: c.ticker, name: c.name, min: c.min, bought, bought_label: BOUGHT[bought], loss, loss_label: LOSS[loss][0], floor, qualified, review };
 }
 

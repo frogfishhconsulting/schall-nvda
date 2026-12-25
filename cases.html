@@ -27,7 +27,7 @@
     gtag('js', new Date()); gtag('config', c.googleAdsId);
     (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',c.gtmId);
     !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', c.metaPixelId); fbq('track', 'PageView');
+    fbq('set', 'autoConfig', false, c.metaPixelId); fbq('init', c.metaPixelId); fbq('track', 'PageView'); // autoConfig off: Meta must not infer Lead events from button clicks, only our qualified Lead counts
     (function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zs4s97gaxe");
     try { clarity('set', 'page', 'cases'); } catch(e){}
   })(window.SBS_CONFIG);
@@ -416,9 +416,9 @@ var CASES = [
   }
   function qualifies(key){
     var a = S.answers[key] || {}; var c = BY[key];
-    return a.bought && a.bought !== 'no' && a.loss && a.loss !== 'unsure' && FLOOR[a.loss] >= c.min;
+    return a.bought && a.bought !== 'no' && a.bought !== 'unsure' && a.loss && a.loss !== 'unsure' && FLOOR[a.loss] >= c.min;
   }
-  function maybe(key){ var a = S.answers[key] || {}; return a.bought && a.bought !== 'no' && a.loss === 'unsure'; }
+  function maybe(key){ var a = S.answers[key] || {}; var c = BY[key]; if (!a.bought || a.bought === 'no' || qualifies(key)) return false; return a.loss === 'unsure' || (a.bought === 'unsure' && FLOOR[a.loss] >= c.min); }
 
   var S, wz = document.getElementById('wz'), body = document.getElementById('wzBody'), bar = document.getElementById('wzBar'), back = document.getElementById('wzBack');
   function reset(pre){ S = { cases: pre && BY[pre] ? [pre] : [], answers: {}, who: '', history: [], step: 'pick', id: 'cl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }; }

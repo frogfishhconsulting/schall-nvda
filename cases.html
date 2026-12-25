@@ -407,13 +407,12 @@ var CASES = [
   var BY = {}; OPEN.forEach(function(c){ BY[c.key] = c; });
   var LOSS = {
     lt_100k:'Under $100K', lt_150k:'Under $150K', lt_250k:'Under $250K', '100k_250k':'$100K to $250K', '150k_250k':'$150K to $250K',
-    '250k_500k':'$250K to $500K', '500k_1m':'$500K to $1M', '1m_plus':'$1M or more', unsure:'Not sure yet'
+    '250k_500k':'$250K to $500K', '100k_500k':'$100K to $500K', '150k_500k':'$150K to $500K', '500k_plus':'$500K or more', '500k_1m':'$500K to $1M', '1m_plus':'$1M or more', unsure:'Not sure yet'
   };
-  var FLOOR = { lt_100k:0, lt_150k:0, lt_250k:0, '100k_250k':100000, '150k_250k':150000, '250k_500k':250000, '500k_1m':500000, '1m_plus':1000000, unsure:0 };
+  var FLOOR = { lt_100k:0, lt_150k:0, lt_250k:0, '100k_250k':100000, '150k_250k':150000, '250k_500k':250000, '100k_500k':100000, '150k_500k':150000, '500k_plus':500000, '500k_1m':500000, '1m_plus':1000000, unsure:0 };
   // Loss buckets offered for a case, built around that case's minimum.
   function lossOpts(c){
-    var first = { 100000:['lt_100k','100k_250k'], 150000:['lt_150k','150k_250k'], 250000:['lt_250k'] }[c.min] || ['lt_250k'];
-    return first.concat(['250k_500k','500k_1m','1m_plus','unsure']);
+    return { 100000:['lt_100k','100k_500k'], 150000:['lt_150k','150k_500k'], 250000:['lt_250k','250k_500k'] }[c.min].concat(['500k_plus']);
   }
   function qualifies(key){
     var a = S.answers[key] || {}; var c = BY[key];

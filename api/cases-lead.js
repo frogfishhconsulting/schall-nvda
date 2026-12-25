@@ -16,11 +16,12 @@ const CASES = {
   ba:   { ticker: 'BA',   name: 'Boeing',           min: 100000, deadline: '2027-02-02', period: 'Jul 28, 2026 to Oct 26, 2026' },
   cbrs: { ticker: 'CBRS', name: 'Cerebras Systems', min: 250000, deadline: '2027-02-22', period: 'May 14, 2026 IPO' },
 };
-// Loss buckets: [label, floor]. "unsure" has no floor and never auto-qualifies.
+// Loss buckets: [label, floor]. The form offers three per case: under the minimum, minimum to $500K, $500K or more. "unsure" has no floor and never auto-qualifies.
 const LOSS = {
   lt_100k: ['Lost under $100K', 0], lt_150k: ['Lost under $150K', 0], lt_250k: ['Lost under $250K', 0],
   '100k_250k': ['Lost $100K to $250K', 100000], '150k_250k': ['Lost $150K to $250K', 150000],
-  '250k_500k': ['Lost $250K to $500K', 250000], '500k_1m': ['Lost $500K to $1M', 500000], '1m_plus': ['Lost $1M or more', 1000000],
+  '250k_500k': ['Lost $250K to $500K', 250000], '100k_500k': ['Lost $100K to $500K', 100000], '150k_500k': ['Lost $150K to $500K', 150000],
+  '500k_plus': ['Lost $500K or more', 500000], '500k_1m': ['Lost $500K to $1M', 500000], '1m_plus': ['Lost $1M or more', 1000000],
   unsure: ['Not sure of loss', 0],
 };
 const BOUGHT = {

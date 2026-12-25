@@ -2,6 +2,16 @@
   "cleanUrls": true,
   "rewrites": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "cases.schallfirm.com"
+        }
+      ],
+      "destination": "/cases"
+    },
+    {
       "source": "/large-investors",
       "destination": "/"
     },

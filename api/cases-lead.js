@@ -80,7 +80,7 @@ async function pushPipedrive(r, results) {
     const out = [];
     for (const x of results.filter((y) => y.qualified)) {
       const deal = await pd.api('POST', '/api/v2/deals', {
-        title: `${x.ticker} | Qualified | ${r.first_name} ${r.last_name} | ${x.loss_label}`,
+        title: `${r.qa ? 'QA TEST (FrogFish, ignore) | ' : ''}${x.ticker} | Qualified | ${r.first_name} ${r.last_name} | ${x.loss_label}`,
         person_id: personId,
         pipeline_id: Number(process.env.PIPEDRIVE_PIPELINE_ID || 1),
         stage_id: Number(process.env.PIPEDRIVE_STAGE_ID || 7),
@@ -144,23 +144,24 @@ module.exports = async (req, res) => {
     consent: { ...(lead.consent || {}), ip: (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || null, user_agent: req.headers['user-agent'] || null },
     lead_id: String(lead.event_id || 'cl_' + Date.now()).slice(0, 80),
     test: !!lead.test,
+    qa: !lead.test && lead.qa === 'frogfish',  // QA lead: Slack and Pipedrive run, labeled as a test; no Meta conversion, no ping
   };
 
   const jobs = [];
   if (process.env.LEAD_WEBHOOK_URL) jobs.push(post(process.env.LEAD_WEBHOOK_URL, record, 'crm'));
 
   if (slackUrl() && !record.test) {
-    const priority = top >= 500000;
+    const priority = top >= 500000 && !record.qa;
     const ping = priority ? (process.env.SLACK_PRIORITY_MENTION || '<!here>') + ' ' : '';
     const title = qualified.length ? `${priority ? ':rotating_light:' : ':new:'} Multi-case lead: qualifies for ${qualified.map((x) => x.ticker).join(', ')}` : ':information_source: Multi-case lead (below minimums)';
     const src = [record.utm_source, record.utm_campaign].filter(Boolean).join(' / ') || (record.gclid ? 'google' : record.fbclid ? 'meta' : 'direct');
     const lines = results.map((x) => `${x.qualified ? ':white_check_mark:' : x.review ? ':grey_question:' : ':x:'} *${x.ticker}*  ${x.bought_label}, ${x.loss_label}  (min ${money(x.min)})`).join('\n');
     const who = [INVESTOR_TYPES[record.investor_type], record.organization].filter(Boolean).join(', ');
-    const text = [`${ping}${title}`, `*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}`, lines, who ? `Investing as: ${who}` : '', `Source: ${src}  ·  OK to call/text: ${record.consent?.sms_calls ? 'Yes' : 'No'}`].filter(Boolean).join('\n');
+    const text = [`${record.qa ? ':test_tube: QA TEST (FrogFish), please ignore. ' : ''}${ping}${title}`, `*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}`, lines, who ? `Investing as: ${who}` : '', `Source: ${src}  ·  OK to call/text: ${record.consent?.sms_calls ? 'Yes' : 'No'}`].filter(Boolean).join('\n');
     jobs.push(post(slackUrl(), { text }, 'slack'));
   }
 
-  if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN && qualified.length && !record.test) {
+  if (process.env.META_PIXEL_ID && process.env.META_CAPI_TOKEN && qualified.length && !record.test && !record.qa) {
     const ph = record.phone.replace(/\D/g, '');
     const ev = {
       event_name: 'Lead', event_time: Math.floor(Date.now() / 1000), event_id: record.lead_id, action_source: 'website', event_source_url: record.page_url,

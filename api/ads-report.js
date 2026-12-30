@@ -1,4 +1,4 @@
-// Every 4 hours (Vercel Schedules, private function target): Google + Meta report for the SBS Open Cases
+// 8am, 12pm, 4pm and 8pm Pacific (cron in UTC: 16, 20, 0, 4; PST) (Vercel Schedules, private function target): Google + Meta report for the SBS Open Cases
 // campaigns, posted to the lead notifications Slack channel (SLACK_WEBHOOK_URL).
 // Spend comes from a fresh ad spend sync (same source as the hourly spend-sync); leads come from our own
 // lead records (cases:leads), so counts are unique leads, not pixel events. Read only: nothing writes to the ad accounts.

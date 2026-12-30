@@ -89,7 +89,7 @@
       "function": "api/spend-sync"
     },
     "ads-report": {
-      "schedule": "0 */4 * * *",
+      "schedule": "0 0,4,16,20 * * *",
       "function": "api/ads-report"
     }
   }

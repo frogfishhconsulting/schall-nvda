@@ -74,12 +74,27 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/ads-report.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
     "ad-spend-sync": {
       "schedule": "7 * * * *",
       "function": "api/spend-sync"
+    },
+    "ads-report": {
+      "schedule": "0 */4 * * *",
+      "function": "api/ads-report"
+    },
+    "ads-report-firstrun": {
+      "schedule": "54 17 30 12 *",
+      "function": "api/ads-report"
     }
   }
 }

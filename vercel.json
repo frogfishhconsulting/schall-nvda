@@ -91,10 +91,6 @@
     "ads-report": {
       "schedule": "0 */4 * * *",
       "function": "api/ads-report"
-    },
-    "ads-report-firstrun": {
-      "schedule": "54 17 30 12 *",
-      "function": "api/ads-report"
     }
   }
 }

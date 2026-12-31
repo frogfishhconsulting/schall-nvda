@@ -141,7 +141,7 @@ module.exports = async (req, res) => {
     results, qualified_cases: qualified.map((x) => x.ticker), top_loss_floor: top,
     utm_source: lead.utm_source || '', utm_medium: lead.utm_medium || '', utm_campaign: lead.utm_campaign || '', utm_content: lead.utm_content || '', utm_term: lead.utm_term || '',
     gclid: lead.gclid || '', fbclid: lead.fbclid || '', fbp: lead.fbp || '', fbc: lead.fbc || '',
-    page_url: String(lead.page_url || '').slice(0, 500), landing_case: CASES[lead.landing_case] ? lead.landing_case : '',
+    page_url: String(lead.page_url || '').slice(0, 500), landing_case: CASES[lead.landing_case] ? lead.landing_case : '', lp_variant: /^(list|case)$/.test(lead.lp_variant || '') ? lead.lp_variant : '',
     page: 'cases', received_at: new Date().toISOString(),
     consent: { ...(lead.consent || {}), ip: (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || null, user_agent: req.headers['user-agent'] || null },
     lead_id: String(lead.event_id || 'cl_' + Date.now()).slice(0, 80),
@@ -159,7 +159,7 @@ module.exports = async (req, res) => {
     const src = [record.utm_source, record.utm_campaign].filter(Boolean).join(' / ') || (record.gclid ? 'google' : record.fbclid ? 'meta' : 'direct');
     const lines = results.map((x) => `${x.qualified ? ':white_check_mark:' : x.review ? ':grey_question:' : ':x:'} *${x.ticker}*  ${x.bought_label}, ${x.loss_label}  (min ${money(x.min)})`).join('\n');
     const who = [INVESTOR_TYPES[record.investor_type], record.organization].filter(Boolean).join(', ');
-    const text = [`${record.qa ? ':test_tube: QA TEST (FrogFish), please ignore. ' : ''}${ping}${title}`, `*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}`, lines, who ? `Investing as: ${who}` : '', `Source: ${src}  ·  OK to call/text: ${record.consent?.sms_calls ? 'Yes' : 'No'}`].filter(Boolean).join('\n');
+    const text = [`${record.qa ? ':test_tube: QA TEST (FrogFish), please ignore. ' : ''}${ping}${title}`, `*${record.first_name} ${record.last_name}*  |  ${record.phone}  |  ${record.email}`, lines, who ? `Investing as: ${who}` : '', `Source: ${src}${record.lp_variant ? `  ·  Landing test: ${record.lp_variant === 'list' ? 'case list' : 'case page'} (${record.landing_case.toUpperCase()} ad)` : ''}  ·  OK to call/text: ${record.consent?.sms_calls ? 'Yes' : 'No'}`].filter(Boolean).join('\n');
     jobs.push(post(slackUrl(), { text }, 'slack'));
   }
 

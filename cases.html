@@ -129,6 +129,13 @@
   .g-row{display:flex;gap:8px}
   .g-row input{flex:1;min-width:0;font:inherit;font-size:14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:#4a5566;background:#fff}
   .g-row .btn{white-space:nowrap;padding:10px 16px;width:auto;flex:none;margin:0}
+  .priority{border:1px solid #e4d6b8;background:linear-gradient(180deg,#fffdf7,#fff);border-radius:10px;padding:20px 20px 18px;margin:14px 0 4px}
+  .pri-tag{display:inline-block;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#8a6a1f;background:#f8efd9;padding:4px 10px;border-radius:20px}
+  .pri-q{font-size:19px;font-weight:500;color:var(--navy);margin:12px 0 4px;line-height:1.35}
+  .pri-sub{font-size:15px;color:var(--muted);margin:0 0 14px}
+  .pri-btn{width:100%;justify-content:center}
+  .pri-note{margin:10px 0 0;font-size:15px;color:var(--ok);font-weight:500}
+  .pri-alt{margin:10px 0 0;font-size:14px;color:var(--muted)}
   section.faq{background:#eef1f6;padding:56px 0}
   .faq-box{background:#fff;border-radius:16px;padding:8px 28px;box-shadow:0 1px 2px rgba(21,39,78,.06)}
   details{border-bottom:1px solid var(--line);padding:18px 0}
@@ -593,13 +600,17 @@ var CASES = [
           review.length ? 'An attorney will review your answers and contact you if your losses fit what the firm is looking for.' : 'Your answers have been sent to the firm. An attorney will reach out if there is a fit.') + '</p>' +
         '<ul class="res-list">' + S.cases.map(function(key){ var x = BY[key], ok = qualifies(key), m = maybe(key);
           return '<li><span><b>' + x.ticker + '</b> ' + esc(x.short) + '</span><span class="' + (ok ? 'ok' : 'no') + '">' + (ok ? 'Sent for attorney review' : m ? 'Attorney will confirm' : 'Not a fit right now') + '</span></li>'; }).join('') + '</ul>' +
-        (r.priority ? '<div class="info"><b>Want to talk sooner?</b> <a href="' + C.calendlyUrl + '?utm_source=cases_lp" target="_blank" rel="noopener" data-track="book_click">Book a confidential call</a> or call <a href="tel:+13103013335">(310) 301-3335</a>.</div>' : '') +
+        (r.priority ? '<div class="priority"><div class="pri-tag">Priority review</div><p class="pri-q">Skip the wait and book a call now.</p>' +
+          '<p class="pri-sub">Based on your answers, your case is a priority for the firm. Pick a time that works for you.</p>' +
+          '<button type="button" class="btn pri-btn" id="bookBtn">Book a call now</button><p class="pri-note" id="bookedNote" hidden>You\'re booked. A calendar invite is on its way to your email.</p>' +
+          '<p class="pri-alt">Prefer to call? <a href="tel:+13103013335" data-track="call_click">(310) 301-3335</a></p></div>' : '') +
         (!names.length && !review.length ? shareBox() : '') +
         '<div class="info">Keep your brokerage statements handy. If the firm follows up, it may ask for your trade confirmations to confirm your losses.</div>' +
         '<div class="wz-foot"><button class="btn ghost" type="button" id="wzDone">Back to the cases</button></div>';
     }
     body.innerHTML = h;
     if (body.querySelector('#shareBtn')) track('gated_shown', { step: kind });
+    if (body.querySelector('#bookBtn')) { loadCalendly(function(){}); track('priority_offer_shown', { event_id: S.id }); }
     var first = body.querySelector('.opt.sel, .opt, input:not(.hp)'); if (first && window.innerWidth > 520) first.focus({ preventScroll: true });
     body.scrollTop = 0; wz.querySelector('.wz-card').scrollTop = 0;
   }
@@ -609,6 +620,36 @@ var CASES = [
     return '<div class="g-share"><p class="g-q">Know someone with a larger position?</p><p class="g-sub">Please share this page with them so they can check if they qualify.</p>' +
       '<div class="g-row"><input type="text" id="shareUrl" readonly aria-label="Link to share" value="' + url + '"><button type="button" class="btn" id="shareBtn">' + (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Share' : 'Copy link') + '</button></div></div>';
   }
+  /* Priority booking (Calendly popup, prefilled). Same flow as the INTC page. */
+  function loadCalendly(cb){
+    if (window.Calendly) return cb();
+    if (!document.getElementById('calCss')) { var l = document.createElement('link'); l.id = 'calCss'; l.rel = 'stylesheet'; l.href = 'https://assets.calendly.com/assets/external/widget.css'; document.head.appendChild(l); }
+    var sc = document.createElement('script'); sc.src = 'https://assets.calendly.com/assets/external/widget.js'; sc.onload = cb; document.head.appendChild(sc);
+  }
+  function beacon(o){ try { var b = JSON.stringify(o); if (!(navigator.sendBeacon && navigator.sendBeacon('/api/booking', new Blob([b], { type: 'text/plain' })))) fetch('/api/booking', { method: 'POST', body: b, keepalive: true }).catch(function(){}); } catch(_){} }
+  function bookingSummary(){
+    return S.cases.filter(qualifies).map(function(key){ var a = S.answers[key] || {}; return BY[key].ticker + ': ' + (LOSS[a.loss] || '') + ' lost'; }).join('; ');
+  }
+  function openBooking(){
+    track('priority_book_click', { event_id: S.id });
+    beacon({ lead_id: S.id, type: 'click' });
+    // Prefill goes in the URL: Calendly's widget currently drops the prefill object. a1 = the event's only question (notes).
+    var q = { name: (S.first + ' ' + (S.last || '')).trim(), email: S.email || '', a1: 'Phone: ' + (S.phone || '') + '. Cases page lead. ' + bookingSummary(),
+      utm_source: 'cases_lp', utm_campaign: 'priority', utm_content: S.id };
+    var url = C.calendlyUrl + (C.calendlyUrl.indexOf('?') > -1 ? '&' : '?') + Object.keys(q).map(function(k){ return k + '=' + encodeURIComponent(q[k]); }).join('&');
+    loadCalendly(function(){ window.Calendly.initPopupWidget({ url: url }); });
+  }
+  window.addEventListener('message', function(e){
+    if (!(e.data && e.data.event === 'calendly.event_scheduled' && /^https:\/\/([a-z0-9-]+\.)?calendly\.com$/.test(e.origin || '')) || !S || S.booked) return;
+    S.booked = true;
+    var note = document.getElementById('bookedNote'), bb = document.getElementById('bookBtn');
+    if (note) note.hidden = false; if (bb) bb.hidden = true;
+    track('priority_call_booked', { event_id: S.id });
+    try { window.fbq && fbq('track', 'Schedule', { content_category: 'SBS cases' }, { eventID: S.id + '_schedule' }); } catch(_){}
+    var p = e.data.payload || {};
+    beacon({ lead_id: S.id, event_uri: (p.event && p.event.uri) || '', invitee_uri: (p.invitee && p.invitee.uri) || '' });
+  });
+
   function listJoin(a){ return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + (a.length > 2 ? ',' : '') + ' and ' + a[a.length - 1]; }
 
   body.addEventListener('click', function(e){
@@ -631,6 +672,7 @@ var CASES = [
     }
     if (e.target.id === 'wzNext') { if (kind === 'pick') { track('CasesPick', { cases: S.cases.join(',') }); } next(); }
     if (e.target.id === 'wzDone') close();
+    if (e.target.id === 'bookBtn') openBooking();
     if (e.target.id === 'shareUrl') e.target.select();
     if (e.target.id === 'shareBtn') {
       var b = e.target, box = body.querySelector('#shareUrl'), url = box.value;
@@ -663,7 +705,7 @@ var CASES = [
     fetch('/api/cases-lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.error || r.status); return j; }); })
       .then(function(j){
-        S.first = first; S.result = j;
+        S.first = first; S.last = last; S.email = email; S.phone = phone; S.result = j;
         if (j.qualified && j.qualified.length && !payload.test) {
           try { window.fbq && fbq('track', 'Lead', { value: j.value, currency: 'USD', content_category: j.qualified.join(',') }, { eventID: S.id }); } catch(e){}
           try { gtag('event', 'conversion', { send_to: C.googleAdsId + '/' + C.googleAdsLeadLabel, value: j.value, currency: 'USD', transaction_id: S.id }); } catch(e){}

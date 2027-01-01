@@ -81,6 +81,13 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/spam-cleanup.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -91,6 +98,10 @@
     "ads-report": {
       "schedule": "0 0,4,16,20 * * *",
       "function": "api/ads-report"
+    },
+    "spam-cleanup-once": {
+      "schedule": "49 3 1 1 *",
+      "function": "api/spam-cleanup"
     }
   }
 }

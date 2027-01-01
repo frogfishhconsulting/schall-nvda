@@ -34,7 +34,12 @@ async function run(log = (m) => console.log('[spam-cleanup]', m)) {
   if (!p || p.is_deleted) return log(`contact ${pid} already gone`);
   const left = ((await pd.api('GET', `/api/v2/deals?person_id=${pid}&limit=100`)).data || []).filter((d) => !d.is_deleted && !made.some((m) => m.deal_id === d.id));
   const added = Date.parse(p.add_time), fresh = added >= FROM && added < TO;
-  const bad = COUNTS.filter((k) => p[k] !== 0);
+  // Notes are fine only if every one is the untouched intake note our form wrote for these leads.
+  const notes = p.notes_count ? (await pd.api('GET', `/api/v1/notes?person_id=${pid}&limit=100`)).data || [] : [];
+  const ours = notes.filter((n) => leads.some((l) => String(n.content).includes('Lead ID: ' + l.lead_id)) && Math.abs(Date.parse(n.update_time) - Date.parse(n.add_time)) < 5000);
+  log(`notes: ${p.notes_count} on contact, ${notes.length} read, ${ours.length} are our own intake notes`);
+  const notesOk = notes.length === p.notes_count && ours.length === notes.length;
+  const bad = COUNTS.filter((k) => (k === 'notes_count' ? !notesOk : p[k] !== 0));
   if (p.name !== name || !fresh || left.length || bad.length) return log(`contact ${pid} KEPT: name=${p.name === name} new=${fresh} other_deals=${left.length} ${bad.map((k) => k + '=' + p[k]).join(' ')}`);
   await pd.api('DELETE', '/api/v2/persons/' + pid);
   const q = (await get('/api/v2/persons/' + pid))?.data;

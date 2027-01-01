@@ -13,6 +13,9 @@ const INTC_SPENT = 3816.25;                   // INTC lifetime spend (Google $2,
 const CAP = 10000;                            // lifetime ad spend cap
 const PLAN = { google: 3000, meta: 3000 };    // Google ends Jan 18 at $150/day; Meta has a $3,000 campaign spending limit
 const TZ = 'America/Los_Angeles';
+// Confirmed spam bursts, left out of every lead count (records stay in the store). [from, to) by received_at.
+const SPAM_WINDOWS = [['2026-12-31T23:56:30Z', '2026-12-31T23:59:00Z']]; // 5 fake leads, no real ones in this window
+const isSpam = (l) => { const t = Date.parse(l.received_at); return SPAM_WINDOWS.some(([a, b]) => t >= Date.parse(a) && t < Date.parse(b)); };
 
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = (n) => Number(n || 0).toLocaleString('en-US');
@@ -30,7 +33,7 @@ async function leadsSince(ms) {
   if (!ids.length) return [];
   const vals = (await pd.redis(['MGET', ...ids.map((id) => 'cases:lead:' + id)])) || [];
   return vals.map((v) => { try { return JSON.parse(v); } catch (e) { return null; } })
-    .filter((l) => l && !l.test && !l.qa);
+    .filter((l) => l && !l.test && !l.qa && !isSpam(l));
 }
 const srcOf = (l) => {
   const s = String(l.utm_source || '').toLowerCase();
